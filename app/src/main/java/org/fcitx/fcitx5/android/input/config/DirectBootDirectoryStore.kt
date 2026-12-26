@@ -5,6 +5,7 @@ import org.fcitx.fcitx5.android.utils.FileUtil
 import timber.log.Timber
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
 
 /**
  * Incrementally mirrors a directory of small user assets into device-protected storage.
@@ -132,8 +133,17 @@ internal class DirectBootDirectoryStore(
     }
 
     fun clear() {
-        if (destination.exists()) {
-            FileUtil.removeFile(destination).getOrThrow()
+        deleteNoFollow(destination)
+    }
+
+    private fun deleteNoFollow(target: File) {
+        val path = target.toPath()
+        if (!Files.exists(path) && !Files.isSymbolicLink(path)) return
+        if (!Files.isSymbolicLink(path) && target.isDirectory) {
+            target.listFiles()?.forEach { deleteNoFollow(it) }
+        }
+        if (!Files.deleteIfExists(path) && (Files.exists(path) || Files.isSymbolicLink(path))) {
+            throw IOException("Cannot remove Direct Boot snapshot entry: ${target.name}")
         }
     }
 }
