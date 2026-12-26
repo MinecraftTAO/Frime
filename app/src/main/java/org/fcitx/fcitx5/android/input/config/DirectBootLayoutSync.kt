@@ -14,6 +14,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreference
+import org.fcitx.fcitx5.android.input.picker.SymbolCatalogType
+import org.fcitx.fcitx5.android.input.picker.SymbolCatalogs
 import org.fcitx.fcitx5.android.input.popup.PopupProfiles
 import timber.log.Timber
 import java.io.Closeable
@@ -27,8 +29,31 @@ internal class DirectBootLayoutSync(
     destination: File,
     popupDestination: File? = null,
     buttonsDestination: File? = null,
+    symbolCatalogTargets: List<SymbolCatalogTarget> = emptyList(),
     private val initialRetryMillis: Long = 1_000L
 ) : Closeable {
+    data class SymbolCatalogTarget(
+        val type: SymbolCatalogType,
+        val preference: ManagedPreference.PString,
+        val destination: File
+    )
+
+    private inner class SymbolCatalogEntry(val target: SymbolCatalogTarget) {
+        val store = DirectBootLayoutStore(
+            target.destination,
+            stripLineComments = true,
+            maxBytes = SymbolCatalogs.MAX_DIRECT_BOOT_CATALOG_BYTES
+        ) { json ->
+            runCatching { SymbolCatalogs.parse(json.toString()).groups.isNotEmpty() }.getOrDefault(false)
+        }
+        @Volatile var selectedFileName: String? = resolveSymbolFileName(target.preference.getValue())
+        val listener = ManagedPreference.OnChangeListener<String> { _, _ ->
+            selectedFileName = resolveSymbolFileName(target.preference.getValue())
+            requestSync()
+        }
+        var watcher: DirectoryObserverRegistry.Subscription? = null
+    }
+
     init {
         require(initialRetryMillis in 1..30_000L)
     }
@@ -44,12 +69,14 @@ internal class DirectBootLayoutSync(
             }.isSuccess
         }
     }
+    private val symbolCatalogEntries = symbolCatalogTargets.map(::SymbolCatalogEntry)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val changes = Channel<Unit>(Channel.CONFLATED)
     private val rewatch = AtomicBoolean(false)
     private val observers = DirectoryObservers.shared
     private var rootWatcher: DirectoryObserverRegistry.Subscription? = null
     private var configWatcher: DirectoryObserverRegistry.Subscription? = null
+    private var symbolCatalogsRootWatcher: DirectoryObserverRegistry.Subscription? = null
     private var watchedRoot: File? = null
     @Volatile private var selectedFileName: String? = resolveSelectedFileName()
     private val profileListener = ManagedPreference.OnChangeListener<String> { _, _ ->
@@ -83,12 +110,17 @@ internal class DirectBootLayoutSync(
 
     init {
         profile.registerOnChangeListener(profileListener)
+        symbolCatalogEntries.forEach { it.target.preference.registerOnChangeListener(it.listener) }
         requestSync()
     }
 
     private fun resolveSelectedFileName(): String? =
         UserConfigFiles.normalizeTextKeyboardLayoutProfile(profile.getValue())
             ?.let(UserConfigFiles::textKeyboardLayoutFileName)
+
+    private fun resolveSymbolFileName(raw: String): String? =
+        if (raw == UserConfigFiles.SYMBOL_CATALOG_BUILTIN || !UserConfigFiles.isValidCatalogName(raw)) null
+        else raw
 
     fun requestSync() {
         changes.trySend(Unit)
@@ -97,8 +129,14 @@ internal class DirectBootLayoutSync(
     private fun releaseWatches() {
         rootWatcher?.close()
         configWatcher?.close()
+        symbolCatalogsRootWatcher?.close()
+        symbolCatalogEntries.forEach {
+            it.watcher?.close()
+            it.watcher = null
+        }
         rootWatcher = null
         configWatcher = null
+        symbolCatalogsRootWatcher = null
         watchedRoot = null
     }
 
@@ -127,12 +165,19 @@ internal class DirectBootLayoutSync(
         if (rootWatcher?.isWatching != true) return false
 
         val config = File(root, "config")
-        if (rewatch.getAndSet(false)) observers.refresh(config)
+        val needsRewatch = rewatch.getAndSet(false)
+        if (needsRewatch) observers.refresh(config)
+        val configMask = if (symbolCatalogEntries.isNotEmpty()) LAYOUT_EVENTS or FileObserver.CREATE else LAYOUT_EVENTS
         if (configWatcher == null) {
-            configWatcher = observers.subscribe(config, LAYOUT_EVENTS) { event, path ->
+            configWatcher = observers.subscribe(config, configMask) { event, path ->
                 if (event and SELF_EVENTS != 0) {
                     rewatch.set(true)
                     requestSync()
+                } else if (symbolCatalogEntries.isNotEmpty() && path == UserConfigFiles.SYMBOL_CATALOG_DIR_NAME) {
+                    rewatch.set(true)
+                    requestSync()
+                } else if (event and FileObserver.CREATE != 0) {
+                    // Only directory creation events above need handling; wait for CLOSE_WRITE/MOVED_TO for files.
                 } else if (event == 0 || path == selectedFileName ||
                     (popupStore != null && path == UserConfigFiles.POPUP_PRESET_FILE_NAME) ||
                     (buttonsStore != null && path == UserConfigFiles.BUTTONS_LAYOUT_FILE_NAME)) {
@@ -141,6 +186,38 @@ internal class DirectBootLayoutSync(
             }
         } else if (config.isDirectory && configWatcher?.isWatching != true) {
             observers.refresh(config)
+        }
+        val symbolCatalogsRoot = File(config, UserConfigFiles.SYMBOL_CATALOG_DIR_NAME)
+        if (symbolCatalogEntries.isNotEmpty()) {
+            if (needsRewatch) observers.refresh(symbolCatalogsRoot)
+            if (symbolCatalogsRootWatcher == null) {
+                symbolCatalogsRootWatcher = observers.subscribe(symbolCatalogsRoot, ROOT_EVENTS) { event, path ->
+                    if (event and SELF_EVENTS != 0 || path == null ||
+                        symbolCatalogEntries.any { it.target.type.subDir == path }
+                    ) {
+                        rewatch.set(true)
+                        requestSync()
+                    }
+                }
+            } else if (symbolCatalogsRoot.isDirectory && symbolCatalogsRootWatcher?.isWatching != true) {
+                observers.refresh(symbolCatalogsRoot)
+            }
+            for (entry in symbolCatalogEntries) {
+                val subDir = File(symbolCatalogsRoot, entry.target.type.subDir)
+                if (needsRewatch) observers.refresh(subDir)
+                if (entry.watcher == null) {
+                    entry.watcher = observers.subscribe(subDir, LAYOUT_EVENTS) { event, path ->
+                        if (event and SELF_EVENTS != 0) {
+                            rewatch.set(true)
+                            requestSync()
+                        } else if (event == 0 || path == entry.selectedFileName) {
+                            requestSync()
+                        }
+                    }
+                } else if (subDir.isDirectory && entry.watcher?.isWatching != true) {
+                    observers.refresh(subDir)
+                }
+            }
         }
         selectedFileName = resolveSelectedFileName()
         val name = selectedFileName
@@ -167,13 +244,33 @@ internal class DirectBootLayoutSync(
         } catch (e: Exception) {
             if (failure == null) failure = e else failure.addSuppressed(e)
         }
+        for (entry in symbolCatalogEntries) {
+            entry.selectedFileName = resolveSymbolFileName(entry.target.preference.getValue())
+            val catalogName = entry.selectedFileName
+            try {
+                if (catalogName == null) entry.store.clear()
+                else entry.store.syncFrom(File(File(symbolCatalogsRoot, entry.target.type.subDir), catalogName))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (failure == null) failure = e else failure.addSuppressed(e)
+            }
+        }
         if (failure != null) throw failure
         // The parent watch handles creation; do not mkdir and race a directory restore.
-        return !config.isDirectory || configWatcher?.isWatching == true
+        val configReady = !config.isDirectory || configWatcher?.isWatching == true
+        val symbolsRootReady = symbolCatalogEntries.isEmpty() ||
+            !symbolCatalogsRoot.isDirectory || symbolCatalogsRootWatcher?.isWatching == true
+        val symbolDirsReady = symbolCatalogEntries.all { entry ->
+            val subDir = File(symbolCatalogsRoot, entry.target.type.subDir)
+            !subDir.isDirectory || entry.watcher?.isWatching == true
+        }
+        return configReady && symbolsRootReady && symbolDirsReady
     }
 
     override fun close() {
         profile.unregisterOnChangeListener(profileListener)
+        symbolCatalogEntries.forEach { it.target.preference.unregisterOnChangeListener(it.listener) }
         scope.cancel()
         changes.close()
     }

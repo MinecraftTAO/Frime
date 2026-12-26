@@ -9,6 +9,7 @@ import android.os.Looper
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreference
+import org.fcitx.fcitx5.android.input.picker.SymbolCatalogType
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
@@ -37,12 +38,15 @@ class DirectBootLayoutSyncTest {
     private val destination get() = File(context.createDeviceProtectedStorageContext().filesDir, "layout.json")
     private val popupDestination get() = File(context.createDeviceProtectedStorageContext().filesDir, "PopupPreset.json")
     private val buttonsDestination get() = File(context.createDeviceProtectedStorageContext().filesDir, "ButtonsLayout.json")
+    private val symbolDestination get() = File(context.createDeviceProtectedStorageContext().filesDir, "symbol_catalogs/symbols.json")
     private val first = """{"default":[[{"type":"AlphabetKey","main":"a"}]]}"""
     private val second = """{"default":[[{"type":"AlphabetKey","main":"b"}]]}"""
     private val firstPopup = """{"a":["@","#"]}"""
     private val secondPopup = """{"a":["$","%"]}"""
     private val firstButtons = """{"kawaiiBarButtons":[{"id":"clipboard"}],"statusAreaButtons":[{"id":"theme"}]}"""
     private val secondButtons = """{"kawaiiBarButtons":[{"id":"undo"},{"id":"redo"}],"statusAreaButtons":[{"id":"reload_config"}],"kawaiiBarPosition":50}"""
+    private val firstSymbols = """{"groups":[{"names":{"zh-CN":"常用"},"symbols":["★","☆"]}]}"""
+    private val secondSymbols = """{"groups":[{"names":{"zh-CN":"数学"},"symbols":["∑","∏"]}]}"""
 
     private open class TestProvider(private val directory: File?) : ConfigProvider {
         override fun textKeyboardLayoutFile() = directory?.let { File(it, "TextKeyboardLayout.json") }
@@ -98,12 +102,21 @@ class DirectBootLayoutSyncTest {
         profileName: String = "default",
         syncContext: Context = context,
         popupTarget: File? = null,
-        buttonsTarget: File? = null
+        buttonsTarget: File? = null,
+        symbolTargets: List<DirectBootLayoutSync.SymbolCatalogTarget> = emptyList()
     ): ManagedPreference.PString {
         val prefs = context.getSharedPreferences("layout-sync", 0)
         val profile = ManagedPreference.PString(prefs, "profile", "default")
         profile.setValue(profileName)
-        sync = DirectBootLayoutSync(syncContext, profile, destination, popupTarget, buttonsTarget, initialRetryMillis = 25L)
+        sync = DirectBootLayoutSync(
+            syncContext,
+            profile,
+            destination,
+            popupTarget,
+            buttonsTarget,
+            symbolCatalogTargets = symbolTargets,
+            initialRetryMillis = 25L
+        )
         return profile
     }
 
@@ -493,5 +506,36 @@ class DirectBootLayoutSyncTest {
         buttons.writeText(firstButtons)
         DirectoryFileObserverShadow.emit(config, FileObserver.CLOSE_WRITE, buttons.name)
         awaitContent(firstButtons, buttonsDestination)
+    }
+
+    @Test fun symbolCatalogSyncsSelectionChangesEditsAndBuiltinReset() {
+        val symbolsDir = File(config, "symbol_catalogs/symbols").apply { mkdirs() }
+        val customA = File(symbolsDir, "custom_a.json").apply { writeText(firstSymbols) }
+        val customB = File(symbolsDir, "custom_b.json").apply { writeText(secondSymbols) }
+        val prefs = context.getSharedPreferences("symbol-sync", 0)
+        val symbolPref = ManagedPreference.PString(prefs, "symbol_catalog_symbols", UserConfigFiles.SYMBOL_CATALOG_BUILTIN)
+        symbolPref.setValue("custom_a.json")
+        start(
+            symbolTargets = listOf(
+                DirectBootLayoutSync.SymbolCatalogTarget(SymbolCatalogType.Symbols, symbolPref, symbolDestination)
+            )
+        )
+        awaitContent(firstSymbols, symbolDestination)
+
+        customA.writeText(secondSymbols)
+        DirectoryFileObserverShadow.emit(symbolsDir, FileObserver.CLOSE_WRITE, customA.name)
+        awaitContent(secondSymbols, symbolDestination)
+
+        symbolPref.setValue("custom_b.json")
+        symbolPref.fireChange()
+        awaitContent(secondSymbols, symbolDestination)
+
+        customB.writeText(firstSymbols)
+        DirectoryFileObserverShadow.emit(symbolsDir, FileObserver.CLOSE_WRITE, customB.name)
+        awaitContent(firstSymbols, symbolDestination)
+
+        symbolPref.setValue(UserConfigFiles.SYMBOL_CATALOG_BUILTIN)
+        symbolPref.fireChange()
+        awaitCondition { !symbolDestination.exists() }
     }
 }

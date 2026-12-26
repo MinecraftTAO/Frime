@@ -2,6 +2,7 @@
 package org.fcitx.fcitx5.android.input.config
 
 import kotlinx.serialization.json.decodeFromJsonElement
+import org.fcitx.fcitx5.android.input.picker.SymbolCatalogs
 import org.fcitx.fcitx5.android.input.popup.PopupProfiles
 import org.junit.Assert.*
 import org.junit.Rule
@@ -143,5 +144,35 @@ class DirectBootLayoutStoreTest {
             store.syncFrom(source)
             assertFalse("Invalid buttons layout: $invalid", buttonsDestination.exists())
         }
+    }
+
+    @Test fun validatorAcceptsCommentedSymbolCatalogAndRespectsMaxBytesLimit() {
+        val symbolDestination = File(temp.root, "de/symbols.json")
+        val store = DirectBootLayoutStore(
+            symbolDestination,
+            stripLineComments = true,
+            maxBytes = 256L
+        ) { json ->
+            runCatching { SymbolCatalogs.parse(json.toString()).groups.isNotEmpty() }.getOrDefault(false)
+        }
+        val valid = "// custom symbols\n{\"groups\":[{\"names\":{\"zh-CN\":\"常用\"},\"symbols\":[\"★\",\"☆\"]}]}\n"
+        val source = temp.newFile("custom.json").apply { writeText(valid) }
+        store.syncFrom(source)
+        assertEquals(valid, symbolDestination.readText())
+
+        // Empty groups must clear the snapshot.
+        source.writeText("""{"groups":[{"names":{"zh-CN":"空"},"symbols":[]}]}""")
+        store.syncFrom(source)
+        assertFalse(symbolDestination.exists())
+
+        // Oversized file must be skipped and clear any previous snapshot.
+        source.writeText(valid)
+        store.syncFrom(source)
+        assertTrue(symbolDestination.isFile)
+        val oversized = """{"groups":[{"names":{"zh-CN":"大"},"symbols":[${List(60) { "\"★\"" }.joinToString(",")}]}]}"""
+        assertTrue(oversized.length > 256)
+        source.writeText(oversized)
+        store.syncFrom(source)
+        assertFalse(symbolDestination.exists())
     }
 }

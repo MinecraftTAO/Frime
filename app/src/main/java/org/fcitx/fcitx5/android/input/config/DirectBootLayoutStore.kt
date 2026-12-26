@@ -4,13 +4,15 @@ package org.fcitx.fcitx5.android.input.config
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonObject
 import org.fcitx.fcitx5.android.utils.FileUtil
+import timber.log.Timber
 import java.io.File
 import java.io.IOException
 
-/** Mirrors the active keyboard layout, popup preset, and buttons layout snapshots. All calls run on the sync worker, never in a getter. */
+/** Mirrors active Direct Boot JSON snapshots. All calls run on the sync worker, never in a getter. */
 internal class DirectBootLayoutStore(
     private val destination: File,
     private val stripLineComments: Boolean = true,
+    private val maxBytes: Long = Long.MAX_VALUE,
     private val validator: (JsonObject) -> Boolean = { true }
 ) {
     private var validatedContent: String? = null
@@ -19,6 +21,12 @@ internal class DirectBootLayoutStore(
         // An unavailable external volume is different from an explicitly deleted file.
         if (source == null) return
         if (!source.isFile) {
+            clear()
+            return
+        }
+        val length = source.length()
+        if (length > maxBytes) {
+            Timber.w("Skipping Direct Boot snapshot %s (size=%d exceeds %d)", destination.name, length, maxBytes)
             clear()
             return
         }

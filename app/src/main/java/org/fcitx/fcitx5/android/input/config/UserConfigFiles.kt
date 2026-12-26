@@ -29,7 +29,7 @@ object UserConfigFiles {
      * 用户自备符号 catalog 的根目录（下分 `symbols/`、`emoji/`、`kaomoji/` 三个子目录）。
      * 对应 Foxy 的 `frontend/{symbols,emoji,kaomoji}/`。
      */
-    private const val SYMBOL_CATALOG_DIR_NAME = "symbol_catalogs"
+    internal const val SYMBOL_CATALOG_DIR_NAME = "symbol_catalogs"
 
     /** catalog 子目录名：只允许固定的三个，杜绝用 `..` 之类从设置里指到别处。 */
     private val SAFE_DIR_NAME = Regex("^(symbols|emoji|kaomoji)$")
@@ -106,6 +106,14 @@ object UserConfigFiles {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return null
         return File(appContext.createDeviceProtectedStorageContext().filesDir,
             "$DIRECT_BOOT_SNAPSHOT_DIR/$BUTTONS_LAYOUT_FILE_NAME")
+    }
+
+    /** One snapshot of an active symbol/emoji/kaomoji catalog; Direct Boot reads it without touching external storage. */
+    fun directBootSymbolCatalogJson(subDir: String): File? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return null
+        if (!SAFE_DIR_NAME.matches(subDir)) return null
+        return File(appContext.createDeviceProtectedStorageContext().filesDir,
+            "$DIRECT_BOOT_SNAPSHOT_DIR/$SYMBOL_CATALOG_DIR_NAME/$subDir.json")
     }
 
     fun textKeyboardLayoutJson(): File? = textKeyboardLayoutJson(DEFAULT_TEXT_KEYBOARD_LAYOUT_PROFILE)

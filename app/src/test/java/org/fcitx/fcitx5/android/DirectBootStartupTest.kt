@@ -44,6 +44,8 @@ import org.fcitx.fcitx5.android.input.keyboard.AlphabetKey
 import org.fcitx.fcitx5.android.input.keyboard.MacroStep
 import org.fcitx.fcitx5.android.input.keyboard.TextKeyboard
 import org.fcitx.fcitx5.android.input.keyboard.TextKeyboardLayoutState
+import org.fcitx.fcitx5.android.input.picker.SymbolCatalogType
+import org.fcitx.fcitx5.android.input.picker.SymbolCatalogs
 import org.fcitx.fcitx5.android.input.popup.PopupButtonCatalog
 import org.fcitx.fcitx5.android.input.popup.PopupComponent
 import org.fcitx.fcitx5.android.input.popup.PopupProfiles
@@ -163,6 +165,7 @@ class DirectBootStartupTest {
 
     @After fun closeApplication() {
         PopupComponent.invalidatePopupPresetCache()
+        SymbolCatalogs.invalidate()
         application?.directBootLayoutSync?.let { sync ->
             sync.close()
             runBlocking { sync.join() }
@@ -539,6 +542,41 @@ class DirectBootStartupTest {
             // Drop the watcher opened for the device-protected snapshot directory.
             ConfigProviders.provider = ConfigProviders.provider
         }
+        assertTrue("CE reads: ${access.credentialReads}", access.credentialReads.isEmpty())
+        assertEquals(0, access.externalReads)
+    }
+
+    @Test fun lockedStartupReadsSymbolCatalogSnapshotsWithoutCredentialOrExternalStorage() {
+        val base = RuntimeEnvironment.getApplication()
+        val deviceContext = base.createDeviceProtectedStorageContext()
+        File(deviceContext.filesDir, "direct_boot_keyboard/symbol_catalogs/symbols.json").apply {
+            parentFile!!.mkdirs()
+            writeText("""// Direct Boot symbol snapshot
+                {"groups":[{"names":{"zh-CN":"定制"},"symbols":["★","☆"]}]}
+            """.trimIndent())
+        }
+        File(deviceContext.filesDir, "direct_boot_keyboard/symbol_catalogs/emoji.json").apply {
+            parentFile!!.mkdirs()
+            writeText("""{"groups":[{"names":{"zh-CN":"表情"},"symbols":["😀"]}]}""")
+        }
+        File(deviceContext.filesDir, "direct_boot_keyboard/symbol_catalogs/kaomoji.json").apply {
+            parentFile!!.mkdirs()
+            writeText("""{"groups":[]}""") // Invalid snapshot must fall back to builtin.
+        }
+        shadowOf(base.getSystemService(UserManager::class.java)).setUserUnlocked(false)
+        val access = StorageAccess()
+        startApplication(StorageContext(base, access))
+
+        val symbols = SymbolCatalogs.get(SymbolCatalogType.Symbols)
+        assertEquals(1, symbols.groups.size)
+        assertEquals("定制", symbols.groups.first().name)
+        assertEquals(listOf("★", "☆"), symbols.groups.first().symbols)
+
+        val emoji = SymbolCatalogs.get(SymbolCatalogType.Emoji)
+        assertEquals(listOf("😀"), emoji.groups.single().symbols)
+
+        val kaomoji = SymbolCatalogs.get(SymbolCatalogType.Kaomoji)
+        assertTrue("Malformed snapshot must fall back to bundled kaomoji", kaomoji.groups.isNotEmpty())
         assertTrue("CE reads: ${access.credentialReads}", access.credentialReads.isEmpty())
         assertEquals(0, access.externalReads)
     }

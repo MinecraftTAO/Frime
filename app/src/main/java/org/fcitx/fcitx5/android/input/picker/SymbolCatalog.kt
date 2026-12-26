@@ -10,6 +10,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.input.config.UserConfigFiles
 import org.fcitx.fcitx5.android.input.config.UserJsonConfigStore
@@ -157,13 +158,16 @@ object SymbolCatalogs {
     }
 
     private fun load(type: SymbolCatalogType, selection: String): SymbolCatalog {
-        if (selection != UserConfigFiles.SYMBOL_CATALOG_BUILTIN) {
-            val catalog = loadUserCatalog(type, selection)
+        val directBoot = runCatching { FcitxApplication.getInstance().isDirectBootMode }.getOrDefault(false)
+        if (directBoot || selection != UserConfigFiles.SYMBOL_CATALOG_BUILTIN) {
+            val catalog = loadUserCatalog(type, selection, directBoot)
             if (catalog != null) return catalog
-            Timber.w(
-                "Symbol catalog %s/%s unusable, falling back to builtin",
-                type.subDir, selection
-            )
+            if (selection != UserConfigFiles.SYMBOL_CATALOG_BUILTIN) {
+                Timber.w(
+                    "Symbol catalog %s/%s unusable, falling back to builtin",
+                    type.subDir, selection
+                )
+            }
         }
         return loadBuiltin(type)
     }
@@ -172,9 +176,18 @@ object SymbolCatalogs {
      * 读取用户自备 catalog。任一环节失败（文件不存在、解析异常、解析后无有效分组）
      * 都返回 null，由调用方回退内置。
      */
-    private fun loadUserCatalog(type: SymbolCatalogType, selection: String): SymbolCatalog? {
-        val file = UserConfigFiles.symbolCatalogFile(type.subDir, selection) ?: return null
-        if (!file.exists()) return null
+    private fun loadUserCatalog(
+        type: SymbolCatalogType,
+        selection: String,
+        directBoot: Boolean = false
+    ): SymbolCatalog? {
+        val file = if (directBoot) {
+            UserConfigFiles.directBootSymbolCatalogJson(type.subDir)?.takeIf {
+                it.isFile && it.length() <= MAX_DIRECT_BOOT_CATALOG_BYTES
+            }
+        } else {
+            UserConfigFiles.symbolCatalogFile(type.subDir, selection)?.takeIf { it.exists() }
+        } ?: return null
         return runCatching {
             // 与其它用户 JSON 配置一致：容忍 // 行注释
             val text = UserJsonConfigStore.stripLineComments(file.readText())
@@ -183,6 +196,8 @@ object SymbolCatalogs {
             Timber.w(it, "Failed to parse user symbol catalog %s", selection)
         }.getOrNull()?.takeIf { it.groups.isNotEmpty() }
     }
+
+    internal const val MAX_DIRECT_BOOT_CATALOG_BYTES = 4L * 1024 * 1024
 
     private fun loadBuiltin(type: SymbolCatalogType): SymbolCatalog =
         runCatching {

@@ -34,6 +34,7 @@ import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.input.config.DirectBootLayoutSync
 import org.fcitx.fcitx5.android.input.config.UserConfigFiles
 import org.fcitx.fcitx5.android.input.font.FontProviders
+import org.fcitx.fcitx5.android.input.picker.SymbolCatalogType
 import org.fcitx.fcitx5.android.ui.main.LogActivity
 import org.fcitx.fcitx5.android.utils.AppUtil
 import org.fcitx.fcitx5.android.utils.Locales
@@ -212,12 +213,22 @@ class FcitxApplication : Application(), androidx.work.Configuration.Provider {
         // 安装内置键盘布局/主题/图标主题（幂等，后台执行，开箱即用）
         if (!isDirectBootMode) {
             UserConfigFiles.directBootTextKeyboardLayoutJson()?.let { destination ->
+                val symbolCatalogTargets = SymbolCatalogType.entries.mapNotNull { type ->
+                    UserConfigFiles.directBootSymbolCatalogJson(type.subDir)?.let { target ->
+                        DirectBootLayoutSync.SymbolCatalogTarget(
+                            type = type,
+                            preference = appPrefs.symbols.catalogPreference(type),
+                            destination = target
+                        )
+                    }
+                }
                 directBootLayoutSync = DirectBootLayoutSync(
                     this,
                     appPrefs.keyboard.textKeyboardLayoutProfile,
                     destination,
                     popupDestination = UserConfigFiles.directBootPopupPresetJson(),
-                    buttonsDestination = UserConfigFiles.directBootButtonsLayoutConfig()
+                    buttonsDestination = UserConfigFiles.directBootButtonsLayoutConfig(),
+                    symbolCatalogTargets = symbolCatalogTargets
                 )
             }
             BundledPresets.installAsync {

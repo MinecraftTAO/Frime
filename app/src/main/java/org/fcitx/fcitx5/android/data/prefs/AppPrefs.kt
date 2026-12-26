@@ -951,7 +951,8 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
                 keyboard,
                 textEditing,
                 candidates,
-                clipboard
+                clipboard,
+                symbols
             ).forEach { category ->
                 category.managedPreferences.forEach {
                     // Before unlock the IME uses only the global DirectBootLayoutSync snapshot.
