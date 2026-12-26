@@ -149,7 +149,8 @@ class UserDataClipboardImportTest {
             .apply { parentFile!!.mkdirs() }
         for (packageName in listOf(
             "org.fcitx.fcitx5.android", "org.fcitx.fcitx5.android.fx", "org.fcitx.fcitx5.android.fx.debug",
-            "io.github.sandyyur.zhongzhougoose", "io.github.sandyyur.zhongzhougoose.debug"
+            "io.github.sandyyur.zhongzhougoose", "io.github.sandyyur.zhongzhougoose.debug",
+            "org.frime.android", "org.frime.android.debug"
         )) {
             for (main in listOf(null, "<map>partial", """<map><string name="v">older main</string></map>""")) {
                 val source = File(appContext.cacheDir, "export-prefs-${UUID.randomUUID()}").apply { mkdirs() }

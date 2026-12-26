@@ -9,7 +9,7 @@ on:
         default: false
   push:
     branches:
-      - Zhongzhou-Goose
+      - main
     paths:
       - '**/**'
       - '!*.md'
@@ -194,7 +194,7 @@ jobs:
         run: |
           last_tag="${{ steps.prev_tag.outputs.value }}"
           {
-            echo "[文档站](https://sandyyur.github.io/Zhongzhou-Goose/) · [用户手册](https://sandyyur.github.io/Zhongzhou-Goose/manual/DIRECT_RIME_USER_GUIDE_zh-CN) · [键盘布局编辑器](https://sandyyur.github.io/ZzG-see-me/)"
+            echo "[项目主页](https://github.com/MinecraftTAO/Frime) · [发布版本](https://github.com/MinecraftTAO/Frime/releases)"
             echo ""
             echo "## 更新记录"
             echo ""
@@ -214,7 +214,7 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           tag_name: ${{ steps.tag.outputs.value }}
           target_commitish: ${{ github.sha }}
-          name: "中州鹅 ${{ steps.tag.outputs.value }}"
+          name: "企鹅韵 ${{ steps.tag.outputs.value }}"
           body_path: release_notes.md
           prerelease: true
           files: final-release/*.apk

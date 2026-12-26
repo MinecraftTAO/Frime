@@ -1,6 +1,6 @@
-blank_issues_enabled: false
+blank_issues_enabled: true
 
 contact_links:
-  - name: 使用手册 / User manual
-    url: https://sandyyur.github.io/Zhongzhou-Goose/manual/DIRECT_RIME_USER_GUIDE_zh-CN
-    about: 安装、首次输入、方案、键盘与主题等问题通常能在手册里找到答案。 / Most questions about installation, input methods, keyboard and themes are answered here.
+  - name: 项目主页 / Repository
+    url: https://github.com/MinecraftTAO/Frime
+    about: 查看 Frime（企鹅韵）使用说明与发布版本。 / View Frime documentation and releases.

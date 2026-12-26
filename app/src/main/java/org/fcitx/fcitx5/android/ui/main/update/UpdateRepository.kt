@@ -23,7 +23,7 @@ import java.net.URL
 import timber.log.Timber
 
 object UpdateRepository {
-    internal const val USER_AGENT = "Zhongzhou-Goose-update"
+    internal const val USER_AGENT = "Frime-update"
     private const val RELEASE_CACHE_TTL_MS = 2 * 60 * 1000L
 
     private val json = Json {
