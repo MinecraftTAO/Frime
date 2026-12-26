@@ -159,7 +159,9 @@ object ButtonIconFile {
      */
     fun resolvePath(icon: String): String? {
         if (!isFileIcon(icon)) return null
-        if (runCatching { FcitxApplication.getInstance().isDirectBootMode }.getOrDefault(false)) return null
+        if (runCatching { FcitxApplication.getInstance().isDirectBootMode }.getOrDefault(false)) {
+            return resolveDirectBootPath(icon)
+        }
         val raw = icon.removePrefix(PREFIX)
         if (raw.isEmpty()) return null
         val direct = File(raw)
@@ -171,6 +173,29 @@ object ButtonIconFile {
         }
         val byName = File(File(ext, DIR), extractName(raw))
         return if (byName.exists()) byName.absolutePath else null
+    }
+
+    /**
+     * Resolve a `file:` icon strictly inside the device-protected Direct Boot snapshot directory.
+     * Never probes arbitrary absolute paths or credential-protected external storage.
+     */
+    private fun resolveDirectBootPath(icon: String): String? {
+        val raw = icon.removePrefix(PREFIX).trim()
+        if (raw.isEmpty() || raw.any { it.code < 32 }) return null
+        val base = UserConfigFiles.directBootButtonIconsDir()?.takeIf { it.isDirectory } ?: return null
+        val canonicalBase = runCatching { base.canonicalFile }.getOrNull() ?: return null
+        val basePrefix = canonicalBase.path + File.separator
+        val normalized = raw.replace('\\', '/')
+        val marker = "$DIR/"
+        val relative = when {
+            normalized.contains(marker) -> normalized.substringAfterLast(marker)
+            else -> File(normalized).name
+        }.trimStart('/')
+        if (relative.isEmpty()) return null
+        val candidate = File(canonicalBase, relative)
+        val canonicalCandidate = runCatching { candidate.canonicalFile }.getOrNull() ?: return null
+        if (!canonicalCandidate.path.startsWith(basePrefix)) return null
+        return if (canonicalCandidate.isFile) canonicalCandidate.absolutePath else null
     }
 
     /**

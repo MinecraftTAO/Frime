@@ -23,7 +23,7 @@ object UserConfigFiles {
     private const val TEXT_KEYBOARD_LAYOUT_PREFIX = "TextKeyboardLayout."
     private const val JSON_SUFFIX = ".json"
     private const val DIRECT_BOOT_SNAPSHOT_DIR = "direct_boot_keyboard"
-    private const val KEY_SOUND_DIR_NAME = "key_sounds"
+    internal const val KEY_SOUND_DIR_NAME = "key_sounds"
 
     /**
      * 用户自备符号 catalog 的根目录（下分 `symbols/`、`emoji/`、`kaomoji/` 三个子目录）。
@@ -73,8 +73,13 @@ object UserConfigFiles {
 
     fun keySoundsDir(): File? = configDir()?.let { File(it, KEY_SOUND_DIR_NAME) }
 
+    fun isValidKeySoundName(name: String): Boolean = AUDIO_FILE_NAME.matches(name)
+
     fun keySoundFile(name: String): File? {
         if (!AUDIO_FILE_NAME.matches(name)) return null
+        if (runCatching { FcitxApplication.getInstance().isDirectBootMode }.getOrDefault(false)) {
+            return directBootKeySoundsDir()?.let { File(it, name) }?.takeIf { it.isFile }
+        }
         return keySoundsDir()?.let { File(it, name) }
     }
 
@@ -114,6 +119,27 @@ object UserConfigFiles {
         if (!SAFE_DIR_NAME.matches(subDir)) return null
         return File(appContext.createDeviceProtectedStorageContext().filesDir,
             "$DIRECT_BOOT_SNAPSHOT_DIR/$SYMBOL_CATALOG_DIR_NAME/$subDir.json")
+    }
+
+    /** Directory snapshot of custom key sounds; Direct Boot reads it without touching external storage. */
+    fun directBootKeySoundsDir(): File? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return null
+        return File(appContext.createDeviceProtectedStorageContext().filesDir,
+            "$DIRECT_BOOT_SNAPSHOT_DIR/$KEY_SOUND_DIR_NAME")
+    }
+
+    /** Directory snapshot of custom button/icon-theme images; Direct Boot reads it without touching external storage. */
+    fun directBootButtonIconsDir(): File? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return null
+        return File(appContext.createDeviceProtectedStorageContext().filesDir,
+            "$DIRECT_BOOT_SNAPSHOT_DIR/${ButtonIconFile.DIR}")
+    }
+
+    /** Snapshot of the currently effective icon theme JSON; Direct Boot reads it without touching external storage. */
+    fun directBootIconThemeJson(): File? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return null
+        return File(appContext.createDeviceProtectedStorageContext().filesDir,
+            "$DIRECT_BOOT_SNAPSHOT_DIR/icon_theme/active.json")
     }
 
     fun textKeyboardLayoutJson(): File? = textKeyboardLayoutJson(DEFAULT_TEXT_KEYBOARD_LAYOUT_PROFILE)

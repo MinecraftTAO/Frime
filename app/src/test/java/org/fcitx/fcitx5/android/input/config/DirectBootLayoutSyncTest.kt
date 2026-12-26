@@ -39,6 +39,8 @@ class DirectBootLayoutSyncTest {
     private val popupDestination get() = File(context.createDeviceProtectedStorageContext().filesDir, "PopupPreset.json")
     private val buttonsDestination get() = File(context.createDeviceProtectedStorageContext().filesDir, "ButtonsLayout.json")
     private val symbolDestination get() = File(context.createDeviceProtectedStorageContext().filesDir, "symbol_catalogs/symbols.json")
+    private val keySoundsDestination get() = File(context.createDeviceProtectedStorageContext().filesDir, "key_sounds")
+    private val buttonIconsDestination get() = File(context.createDeviceProtectedStorageContext().filesDir, "button_icons")
     private val first = """{"default":[[{"type":"AlphabetKey","main":"a"}]]}"""
     private val second = """{"default":[[{"type":"AlphabetKey","main":"b"}]]}"""
     private val firstPopup = """{"a":["@","#"]}"""
@@ -103,7 +105,9 @@ class DirectBootLayoutSyncTest {
         syncContext: Context = context,
         popupTarget: File? = null,
         buttonsTarget: File? = null,
-        symbolTargets: List<DirectBootLayoutSync.SymbolCatalogTarget> = emptyList()
+        symbolTargets: List<DirectBootLayoutSync.SymbolCatalogTarget> = emptyList(),
+        keySoundsTarget: File? = null,
+        buttonIconsTarget: File? = null
     ): ManagedPreference.PString {
         val prefs = context.getSharedPreferences("layout-sync", 0)
         val profile = ManagedPreference.PString(prefs, "profile", "default")
@@ -115,6 +119,8 @@ class DirectBootLayoutSyncTest {
             popupTarget,
             buttonsTarget,
             symbolCatalogTargets = symbolTargets,
+            keySoundsDestination = keySoundsTarget,
+            buttonIconsDestination = buttonIconsTarget,
             initialRetryMillis = 25L
         )
         return profile
@@ -537,5 +543,40 @@ class DirectBootLayoutSyncTest {
         symbolPref.setValue(UserConfigFiles.SYMBOL_CATALOG_BUILTIN)
         symbolPref.fireChange()
         awaitCondition { !symbolDestination.exists() }
+    }
+
+    @Test fun keySoundsAndButtonIconsSyncIncrementallyIncludingThemeSubdirsAndDeletions() {
+        val soundsDir = File(config, "key_sounds").apply { mkdirs() }
+        val click = File(soundsDir, "click.wav").apply { writeBytes(byteArrayOf(1, 2, 3)); setLastModified(10_000L) }
+        File(soundsDir, "ignored.txt").writeText("not audio")
+        val iconsDir = File(root, ButtonIconFile.DIR).apply { mkdirs() }
+        val customIcon = File(iconsDir, "custom.png").apply { writeBytes(byteArrayOf(4, 5)); setLastModified(11_000L) }
+        val themeDir = File(iconsDir, "forest").apply { mkdirs() }
+        val themeIcon = File(themeDir, "enter.svg").apply { writeText("<svg/>"); setLastModified(12_000L) }
+
+        start(keySoundsTarget = keySoundsDestination, buttonIconsTarget = buttonIconsDestination)
+        val dstClick = File(keySoundsDestination, "click.wav")
+        val dstCustomIcon = File(buttonIconsDestination, "custom.png")
+        val dstThemeIcon = File(buttonIconsDestination, "forest/enter.svg")
+        awaitCondition { dstClick.isFile && dstCustomIcon.isFile && dstThemeIcon.isFile }
+        assertFalse(File(keySoundsDestination, "ignored.txt").exists())
+
+        click.writeBytes(byteArrayOf(9, 8, 7, 6))
+        click.setLastModified(20_000L)
+        DirectoryFileObserverShadow.emit(soundsDir, FileObserver.CLOSE_WRITE, click.name)
+        awaitCondition { dstClick.readBytes().contentEquals(byteArrayOf(9, 8, 7, 6)) }
+
+        themeIcon.writeText("<svg viewBox=\"0 0 24 24\"/>")
+        themeIcon.setLastModified(22_000L)
+        DirectoryFileObserverShadow.emit(themeDir, FileObserver.CLOSE_WRITE, themeIcon.name)
+        awaitContent("<svg viewBox=\"0 0 24 24\"/>", dstThemeIcon)
+
+        assertTrue(themeIcon.delete())
+        DirectoryFileObserverShadow.emit(themeDir, FileObserver.DELETE, themeIcon.name)
+        awaitCondition { !dstThemeIcon.exists() && !File(buttonIconsDestination, "forest").exists() }
+
+        assertTrue(customIcon.delete())
+        DirectoryFileObserverShadow.emit(iconsDir, FileObserver.DELETE, customIcon.name)
+        awaitCondition { !buttonIconsDestination.exists() }
     }
 }

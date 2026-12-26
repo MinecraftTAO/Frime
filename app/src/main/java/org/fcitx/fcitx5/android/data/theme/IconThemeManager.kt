@@ -13,6 +13,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Xml
@@ -28,6 +29,7 @@ import kotlinx.coroutines.yield
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.fcitx.fcitx5.android.input.config.ButtonIconFile
+import org.fcitx.fcitx5.android.input.config.UserConfigFiles
 import org.fcitx.fcitx5.android.utils.FileNames
 import org.fcitx.fcitx5.android.utils.WeakHashSet
 import org.fcitx.fcitx5.android.FcitxApplication
@@ -265,9 +267,84 @@ object IconThemeManager {
                 svgPrewarmGeneration.incrementAndGet()
             }
             if (!applyingThemeBinding) activeThemeName = value.name
+            if (!suppressDirectBootSync && !isDirectBootMode()) syncDirectBootSnapshotAsync(value)
             prewarmSvgCache(value, generation)
             dispatchOnMain { onChangeListeners.toList().forEach { it.onIconThemeChange(value) } }
         }
+
+    private val directBootSnapshotLock = Any()
+
+    @Volatile
+    private var suppressDirectBootSync = false
+
+    private fun isDirectBootMode(): Boolean =
+        runCatching { FcitxApplication.getInstance().isDirectBootMode }.getOrDefault(false)
+
+    private fun syncDirectBootSnapshotAsync(theme: IconTheme) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
+        scope.launch {
+            synchronized(directBootSnapshotLock) {
+                val destination = runCatching { UserConfigFiles.directBootIconThemeJson() }.getOrNull() ?: return@launch
+                runCatching {
+                    if (theme.name == builtinDefault.name || theme.icons.isEmpty()) {
+                        if (destination.exists()) destination.delete()
+                        return@runCatching
+                    }
+                    val encoded = json.encodeToString(theme)
+                    if (encoded.toByteArray(Charsets.UTF_8).size > MAX_IMPORT_JSON_BYTES) {
+                        Timber.w("Skipping Direct Boot icon theme snapshot: %s exceeds limit", theme.name)
+                        if (destination.exists()) destination.delete()
+                        return@runCatching
+                    }
+                    if (destination.isFile && destination.readText() == encoded) return@runCatching
+                    FileUtil.writeAtomically(destination, encoded)
+                }.onFailure {
+                    Timber.w(it, "Failed to sync Direct Boot icon theme snapshot")
+                }
+            }
+        }
+    }
+
+    /** Load the mirrored icon theme JSON in Direct Boot without touching CE or external storage. */
+    fun initDirectBootAsync() {
+        scope.launch {
+            refreshMutex.withLock {
+                val loaded = runCatching {
+                    val file = UserConfigFiles.directBootIconThemeJson()?.takeIf { it.isFile } ?: return@runCatching null
+                    val bytes = file.inputStream().use { it.readBounded(MAX_IMPORT_JSON_BYTES) }
+                    json.decodeFromString<IconTheme>(bytes.decodeToString()).takeIf { it.name.isNotBlank() }
+                }.onFailure {
+                    Timber.w(it, "Failed to load Direct Boot icon theme snapshot")
+                }.getOrNull() ?: builtinDefault
+                synchronized(selectionLock) {
+                    installedThemes = if (loaded === builtinDefault) emptyList() else listOf(loaded)
+                    applyingThemeBinding = true
+                    try {
+                        activeTheme = loaded
+                    } finally {
+                        applyingThemeBinding = false
+                    }
+                }
+            }
+        }
+    }
+
+    internal fun resetDirectBootStateForTest() {
+        synchronized(selectionLock) {
+            boundThemeOverrideName = null
+            savedSelectionBeforeBinding = null
+            installedThemes = emptyList()
+            initStarted.set(false)
+            applyingThemeBinding = true
+            suppressDirectBootSync = true
+            try {
+                activeTheme = builtinDefault
+            } finally {
+                suppressDirectBootSync = false
+                applyingThemeBinding = false
+            }
+        }
+    }
 
     @Volatile
     private var boundThemeOverrideName: String? = null
@@ -316,10 +393,11 @@ object IconThemeManager {
     /** Store/restore active theme name in device-protected SharedPreferences. */
     private var activeThemeName: String
         get() {
+            val directBoot = isDirectBootMode()
             val dpc = FcitxApplication.getInstance().directBootAwareContext
             val prefs = dpc.getSharedPreferences("icon_theme", 0)
             val saved = prefs.getString("active_icon_theme", null)
-            if (saved != null) return saved
+            if (saved != null || directBoot) return saved ?: builtinDefault.name
 
             // Migrate from credential-encrypted storage (pre-existing installs)
             val migrated = runCatching {
@@ -391,6 +469,7 @@ object IconThemeManager {
         refreshMutex.withLock {
             reconcileScans()
             runCatching { syncThemeBinding(ThemeManager.activeTheme) }
+            if (!isDirectBootMode()) syncDirectBootSnapshotAsync(activeTheme)
             if (registerUnlockReceiver && restorePending.get()) {
                 dispatchOnMain { registerUserUnlockReceiver() }
             }

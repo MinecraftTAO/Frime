@@ -166,17 +166,20 @@ class DirectBootStartupTest {
     @After fun closeApplication() {
         PopupComponent.invalidatePopupPresetCache()
         SymbolCatalogs.invalidate()
+        ButtonIconFile.invalidateCache()
         application?.directBootLayoutSync?.let { sync ->
             sync.close()
             runBlocking { sync.join() }
         }
         if (!startupComplete) {
             application?.coroutineScope?.cancel()
+            IconThemeManager.resetDirectBootStateForTest()
             return
         }
         try {
             finishStartupWork()
         } finally {
+            IconThemeManager.resetDirectBootStateForTest()
             application?.coroutineScope?.cancel()
             ClipboardManager.closeDatabase()
         }
@@ -577,6 +580,74 @@ class DirectBootStartupTest {
 
         val kaomoji = SymbolCatalogs.get(SymbolCatalogType.Kaomoji)
         assertTrue("Malformed snapshot must fall back to bundled kaomoji", kaomoji.groups.isNotEmpty())
+        assertTrue("CE reads: ${access.credentialReads}", access.credentialReads.isEmpty())
+        assertEquals(0, access.externalReads)
+    }
+
+    @Test fun lockedStartupReadsKeySoundIconThemeAndButtonIconSnapshotsWithoutCredentialOrExternalStorage() {
+        val base = RuntimeEnvironment.getApplication()
+        val deviceContext = base.createDeviceProtectedStorageContext()
+        val soundSnapshot = File(deviceContext.filesDir, "direct_boot_keyboard/key_sounds/click.wav").apply {
+            parentFile!!.mkdirs()
+            writeBytes(byteArrayOf(1, 2, 3, 4))
+        }
+        val flatIconSnapshot = File(deviceContext.filesDir, "direct_boot_keyboard/button_icons/custom.png").apply {
+            parentFile!!.mkdirs()
+            writeBytes(byteArrayOf(5, 6, 7, 8))
+        }
+        val themedIconSnapshot = File(deviceContext.filesDir, "direct_boot_keyboard/button_icons/forest/enter.svg").apply {
+            parentFile!!.mkdirs()
+            writeText("<svg viewBox=\"0 0 24 24\"/>")
+        }
+        File(deviceContext.filesDir, "direct_boot_keyboard/icon_theme/active.json").apply {
+            parentFile!!.mkdirs()
+            writeText(
+                """{
+                  "name": "森林定制",
+                  "icons": {
+                    "toolbar.clipboard": "file:button_icons/custom.png",
+                    "keys.enter": "file:button_icons/forest/enter.svg"
+                  }
+                }
+                """.trimIndent()
+            )
+        }
+        shadowOf(base.getSystemService(UserManager::class.java)).setUserUnlocked(false)
+        val access = StorageAccess()
+        startApplication(StorageContext(base, access))
+        finishStartupWork()
+
+        assertEquals(soundSnapshot, UserConfigFiles.keySoundFile("click.wav"))
+        assertNull(UserConfigFiles.keySoundFile("missing.wav"))
+        assertNull(UserConfigFiles.keySoundFile("../click.wav"))
+
+        assertEquals(flatIconSnapshot.canonicalPath, ButtonIconFile.resolvePath("file:button_icons/custom.png"))
+        assertEquals(
+            themedIconSnapshot.canonicalPath,
+            ButtonIconFile.resolvePath("file:button_icons/forest/enter.svg")
+        )
+        assertNull(ButtonIconFile.resolvePath("file:button_icons/../../secret.png"))
+        assertNull(ButtonIconFile.resolvePath("file:/etc/hosts"))
+
+        assertEquals("森林定制", IconThemeManager.activeTheme.name)
+        assertEquals("file:button_icons/custom.png", IconThemeManager.resolveIcon("toolbar.clipboard"))
+        assertTrue("CE reads: ${access.credentialReads}", access.credentialReads.isEmpty())
+        assertEquals(0, access.externalReads)
+    }
+
+    @Test fun malformedIconThemeSnapshotFallsBackToBuiltinDefaultWithoutCredentialStorage() {
+        val base = RuntimeEnvironment.getApplication()
+        File(base.createDeviceProtectedStorageContext().filesDir,
+            "direct_boot_keyboard/icon_theme/active.json").apply {
+            parentFile!!.mkdirs()
+            writeText("""{"name":123}""")
+        }
+        shadowOf(base.getSystemService(UserManager::class.java)).setUserUnlocked(false)
+        val access = StorageAccess()
+        startApplication(StorageContext(base, access))
+        finishStartupWork()
+
+        assertEquals("Default", IconThemeManager.activeTheme.name)
         assertTrue("CE reads: ${access.credentialReads}", access.credentialReads.isEmpty())
         assertEquals(0, access.externalReads)
     }

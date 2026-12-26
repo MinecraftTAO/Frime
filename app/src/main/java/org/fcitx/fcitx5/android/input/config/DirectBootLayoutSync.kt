@@ -30,6 +30,8 @@ internal class DirectBootLayoutSync(
     popupDestination: File? = null,
     buttonsDestination: File? = null,
     symbolCatalogTargets: List<SymbolCatalogTarget> = emptyList(),
+    keySoundsDestination: File? = null,
+    buttonIconsDestination: File? = null,
     private val initialRetryMillis: Long = 1_000L
 ) : Closeable {
     data class SymbolCatalogTarget(
@@ -70,6 +72,22 @@ internal class DirectBootLayoutSync(
         }
     }
     private val symbolCatalogEntries = symbolCatalogTargets.map(::SymbolCatalogEntry)
+    private val keySoundsStore = keySoundsDestination?.let {
+        DirectBootDirectoryStore(
+            destination = it,
+            maxFileBytes = KEY_SOUND_MAX_FILE_BYTES,
+            maxTotalBytes = ASSET_DIR_MAX_TOTAL_BYTES,
+            maxDepth = 0
+        ) { _, file -> UserConfigFiles.isValidKeySoundName(file.name) }
+    }
+    private val buttonIconsStore = buttonIconsDestination?.let {
+        DirectBootDirectoryStore(
+            destination = it,
+            maxFileBytes = BUTTON_ICON_MAX_FILE_BYTES,
+            maxTotalBytes = ASSET_DIR_MAX_TOTAL_BYTES,
+            maxDepth = 2
+        )
+    }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val changes = Channel<Unit>(Channel.CONFLATED)
     private val rewatch = AtomicBoolean(false)
@@ -77,6 +95,9 @@ internal class DirectBootLayoutSync(
     private var rootWatcher: DirectoryObserverRegistry.Subscription? = null
     private var configWatcher: DirectoryObserverRegistry.Subscription? = null
     private var symbolCatalogsRootWatcher: DirectoryObserverRegistry.Subscription? = null
+    private var keySoundsWatcher: DirectoryObserverRegistry.Subscription? = null
+    private var buttonIconsWatcher: DirectoryObserverRegistry.Subscription? = null
+    private val buttonIconSubdirWatchers = linkedMapOf<String, DirectoryObserverRegistry.Subscription>()
     private var watchedRoot: File? = null
     @Volatile private var selectedFileName: String? = resolveSelectedFileName()
     private val profileListener = ManagedPreference.OnChangeListener<String> { _, _ ->
@@ -130,6 +151,10 @@ internal class DirectBootLayoutSync(
         rootWatcher?.close()
         configWatcher?.close()
         symbolCatalogsRootWatcher?.close()
+        keySoundsWatcher?.close()
+        buttonIconsWatcher?.close()
+        buttonIconSubdirWatchers.values.forEach { it.close() }
+        buttonIconSubdirWatchers.clear()
         symbolCatalogEntries.forEach {
             it.watcher?.close()
             it.watcher = null
@@ -137,6 +162,8 @@ internal class DirectBootLayoutSync(
         rootWatcher = null
         configWatcher = null
         symbolCatalogsRootWatcher = null
+        keySoundsWatcher = null
+        buttonIconsWatcher = null
         watchedRoot = null
     }
 
@@ -153,7 +180,10 @@ internal class DirectBootLayoutSync(
         }
         if (rootWatcher == null) {
             rootWatcher = observers.subscribe(root, ROOT_EVENTS) { event, path ->
-                if (path == "config" || event and SELF_EVENTS != 0) {
+                if (path == "config" ||
+                    (buttonIconsStore != null && path == ButtonIconFile.DIR) ||
+                    event and SELF_EVENTS != 0
+                ) {
                     rewatch.set(true)
                     requestSync()
                 }
@@ -167,13 +197,19 @@ internal class DirectBootLayoutSync(
         val config = File(root, "config")
         val needsRewatch = rewatch.getAndSet(false)
         if (needsRewatch) observers.refresh(config)
-        val configMask = if (symbolCatalogEntries.isNotEmpty()) LAYOUT_EVENTS or FileObserver.CREATE else LAYOUT_EVENTS
+        val configMask = if (symbolCatalogEntries.isNotEmpty() || keySoundsStore != null) {
+            LAYOUT_EVENTS or FileObserver.CREATE
+        } else {
+            LAYOUT_EVENTS
+        }
         if (configWatcher == null) {
             configWatcher = observers.subscribe(config, configMask) { event, path ->
                 if (event and SELF_EVENTS != 0) {
                     rewatch.set(true)
                     requestSync()
-                } else if (symbolCatalogEntries.isNotEmpty() && path == UserConfigFiles.SYMBOL_CATALOG_DIR_NAME) {
+                } else if ((symbolCatalogEntries.isNotEmpty() && path == UserConfigFiles.SYMBOL_CATALOG_DIR_NAME) ||
+                    (keySoundsStore != null && path == UserConfigFiles.KEY_SOUND_DIR_NAME)
+                ) {
                     rewatch.set(true)
                     requestSync()
                 } else if (event and FileObserver.CREATE != 0) {
@@ -219,6 +255,62 @@ internal class DirectBootLayoutSync(
                 }
             }
         }
+        val keySoundsDir = File(config, UserConfigFiles.KEY_SOUND_DIR_NAME)
+        if (keySoundsStore != null) {
+            if (needsRewatch) observers.refresh(keySoundsDir)
+            if (keySoundsWatcher == null) {
+                keySoundsWatcher = observers.subscribe(keySoundsDir, LAYOUT_EVENTS) { event, path ->
+                    if (event and SELF_EVENTS != 0) {
+                        rewatch.set(true)
+                        requestSync()
+                    } else if (event == 0 || (path != null && UserConfigFiles.isValidKeySoundName(path))) {
+                        requestSync()
+                    }
+                }
+            } else if (keySoundsDir.isDirectory && keySoundsWatcher?.isWatching != true) {
+                observers.refresh(keySoundsDir)
+            }
+        }
+        val buttonIconsDir = File(root, ButtonIconFile.DIR)
+        if (buttonIconsStore != null) {
+            if (needsRewatch) observers.refresh(buttonIconsDir)
+            if (buttonIconsWatcher == null) {
+                buttonIconsWatcher = observers.subscribe(buttonIconsDir, LAYOUT_EVENTS or FileObserver.CREATE) { event, path ->
+                    if (event and SELF_EVENTS != 0 || event and FileObserver.CREATE != 0) {
+                        rewatch.set(true)
+                        requestSync()
+                    } else if (event == 0 || (path != null && !path.endsWith(".tmp"))) {
+                        requestSync()
+                    }
+                }
+            } else if (buttonIconsDir.isDirectory && buttonIconsWatcher?.isWatching != true) {
+                observers.refresh(buttonIconsDir)
+            }
+            val currentSubdirs = buttonIconsDir.listFiles()
+                ?.filter { it.isDirectory && it.name != "." && it.name != ".." }
+                ?.associateBy { it.name }
+                .orEmpty()
+            val staleKeys = buttonIconSubdirWatchers.keys - currentSubdirs.keys
+            staleKeys.forEach { key ->
+                buttonIconSubdirWatchers.remove(key)?.close()
+            }
+            for ((subName, subDir) in currentSubdirs) {
+                if (needsRewatch) observers.refresh(subDir)
+                val existing = buttonIconSubdirWatchers[subName]
+                if (existing == null) {
+                    buttonIconSubdirWatchers[subName] = observers.subscribe(subDir, LAYOUT_EVENTS) { event, path ->
+                        if (event and SELF_EVENTS != 0) {
+                            rewatch.set(true)
+                            requestSync()
+                        } else if (event == 0 || (path != null && !path.endsWith(".tmp"))) {
+                            requestSync()
+                        }
+                    }
+                } else if (!existing.isWatching) {
+                    observers.refresh(subDir)
+                }
+            }
+        }
         selectedFileName = resolveSelectedFileName()
         val name = selectedFileName
         var failure: Exception? = null
@@ -256,6 +348,20 @@ internal class DirectBootLayoutSync(
                 if (failure == null) failure = e else failure.addSuppressed(e)
             }
         }
+        try {
+            keySoundsStore?.syncFrom(keySoundsDir)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (failure == null) failure = e else failure.addSuppressed(e)
+        }
+        try {
+            buttonIconsStore?.syncFrom(buttonIconsDir)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (failure == null) failure = e else failure.addSuppressed(e)
+        }
         if (failure != null) throw failure
         // The parent watch handles creation; do not mkdir and race a directory restore.
         val configReady = !config.isDirectory || configWatcher?.isWatching == true
@@ -265,7 +371,10 @@ internal class DirectBootLayoutSync(
             val subDir = File(symbolCatalogsRoot, entry.target.type.subDir)
             !subDir.isDirectory || entry.watcher?.isWatching == true
         }
-        return configReady && symbolsRootReady && symbolDirsReady
+        val keySoundsReady = keySoundsStore == null || !keySoundsDir.isDirectory || keySoundsWatcher?.isWatching == true
+        val buttonIconsReady = buttonIconsStore == null || !buttonIconsDir.isDirectory ||
+            (buttonIconsWatcher?.isWatching == true && buttonIconSubdirWatchers.values.all { it.isWatching })
+        return configReady && symbolsRootReady && symbolDirsReady && keySoundsReady && buttonIconsReady
     }
 
     override fun close() {
@@ -278,6 +387,9 @@ internal class DirectBootLayoutSync(
     internal suspend fun join() = worker.join()
 
     companion object {
+        private const val KEY_SOUND_MAX_FILE_BYTES = 16L * 1024 * 1024
+        private const val BUTTON_ICON_MAX_FILE_BYTES = 4L * 1024 * 1024
+        private const val ASSET_DIR_MAX_TOTAL_BYTES = 32L * 1024 * 1024
         private const val SELF_EVENTS = FileObserver.DELETE_SELF or FileObserver.MOVE_SELF
         private const val ROOT_EVENTS = FileObserver.CREATE or FileObserver.MOVED_TO or
             FileObserver.DELETE or FileObserver.MOVED_FROM or SELF_EVENTS

@@ -228,7 +228,9 @@ class FcitxApplication : Application(), androidx.work.Configuration.Provider {
                     destination,
                     popupDestination = UserConfigFiles.directBootPopupPresetJson(),
                     buttonsDestination = UserConfigFiles.directBootButtonsLayoutConfig(),
-                    symbolCatalogTargets = symbolCatalogTargets
+                    symbolCatalogTargets = symbolCatalogTargets,
+                    keySoundsDestination = UserConfigFiles.directBootKeySoundsDir(),
+                    buttonIconsDestination = UserConfigFiles.directBootButtonIconsDir()
                 )
             }
             BundledPresets.installAsync {
@@ -244,6 +246,8 @@ class FcitxApplication : Application(), androidx.work.Configuration.Provider {
             // Preload off-main so the first keyboard can reuse the cached fonts and icons.
             FontProviders.preloadFontsAsync()
             IconThemeManager.initAsync()
+        } else {
+            IconThemeManager.initDirectBootAsync()
         }
         Locales.onLocaleChange(resources.configuration)
         registerReceiver(shutdownReceiver, IntentFilter(Intent.ACTION_SHUTDOWN))
