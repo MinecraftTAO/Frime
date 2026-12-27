@@ -1,5 +1,7 @@
 # Frime（企鹅韵）
 
+<img src="artwork/frime.svg" alt="Frime（企鹅韵）Logo" width="96" height="96">
+
 **Frime（企鹅韵）** 是一款直接调用 [Rime 中州韵](https://github.com/rime) 引擎、沿用 Fcitx5 for Android 键盘与动态配色体系的独立维护 Android 输入法。**Rime 方案**决定怎么打字、打出什么，**键盘布局**决定屏幕上有哪些键和手势，两者分开设置。
 
 [下载安装](https://github.com/MinecraftTAO/Frime/releases) · [反馈问题](https://github.com/MinecraftTAO/Frime/issues)
