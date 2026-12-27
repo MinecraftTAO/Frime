@@ -579,4 +579,32 @@ class DirectBootLayoutSyncTest {
         DirectoryFileObserverShadow.emit(iconsDir, FileObserver.DELETE, customIcon.name)
         awaitCondition { !buttonIconsDestination.exists() }
     }
+
+    @Test fun rewatchWithSymbolCatalogsAndAssetDirsSettlesWithoutInfiniteLoop() {
+        val symbolsDir = File(config, "symbol_catalogs/symbols").apply { mkdirs() }
+        File(symbolsDir, "custom_a.json").writeText(firstSymbols)
+        val prefs = context.getSharedPreferences("symbol-rewatch", 0)
+        val symbolPref = ManagedPreference.PString(prefs, "symbol_catalog_symbols", UserConfigFiles.SYMBOL_CATALOG_BUILTIN)
+        symbolPref.setValue("custom_a.json")
+        start(
+            symbolTargets = listOf(
+                DirectBootLayoutSync.SymbolCatalogTarget(SymbolCatalogType.Symbols, symbolPref, symbolDestination)
+            ),
+            keySoundsTarget = keySoundsDestination,
+            buttonIconsTarget = buttonIconsDestination
+        )
+        awaitContent(firstSymbols, symbolDestination)
+
+        // Trigger a rewatch cycle via root config event and ensure observers settle instead of looping.
+        DirectoryFileObserverShadow.emit(root, FileObserver.CREATE, "config")
+        val symbolsRoot = File(config, "symbol_catalogs")
+        awaitCondition { DirectoryFileObserverShadow.starts(symbolsRoot) >= 2 }
+        val startsAfterRewatch = DirectoryFileObserverShadow.starts(symbolsRoot)
+        Thread.sleep(150)
+        assertEquals(
+            "Self-refresh must not re-arm rewatch in a loop",
+            startsAfterRewatch,
+            DirectoryFileObserverShadow.starts(symbolsRoot)
+        )
+    }
 }

@@ -175,14 +175,17 @@ class MaterialSettingsPagesTest {
                         assertTrue("Missing or opaque icon: ${resourcesName(id)}", ink in 9000..52000)
                         if (id == R.drawable.ic_launcher_foreground_monochrome ||
                             id == R.drawable.ic_launcher_foreground_monochrome_debug) {
-                            // Day and night intentionally have different opacity roles. Check
-                            // interior pixels so the light body cannot leak into night resources.
-                            val body = Color.alpha(pixels.getPixel(190, 248))
-                            val foot = Color.alpha(pixels.getPixel(131, 292))
-                            assertTrue("Wrong body opacity in ${if (dark) "dark" else "light"} mode",
-                                body in if (dark) 254..255 else 24..27)
-                            assertTrue("Wrong foot opacity in ${if (dark) "dark" else "light"} mode",
-                                foot in if (dark) 164..167 else 151..155)
+                            // Monochrome penguin uses opaque ink for head/beak and a crisp
+                            // transparent cutout for the belly so Monet backgrounds show through.
+                            val head = Color.alpha(pixels.getPixel(216, 120))
+                            val beak = Color.alpha(pixels.getPixel(216, 196))
+                            val belly = Color.alpha(pixels.getPixel(216, 256))
+                            assertTrue("Monochrome head should be opaque in ${if (dark) "dark" else "light"} mode",
+                                head >= 254)
+                            assertTrue("Monochrome beak should be opaque in ${if (dark) "dark" else "light"} mode",
+                                beak >= 254)
+                            assertEquals("Monochrome belly cutout should be transparent in ${if (dark) "dark" else "light"} mode",
+                                0, belly)
                         }
                     } finally { pixels.recycle() }
                 }
@@ -228,7 +231,7 @@ class MaterialSettingsPagesTest {
                 row("In-app · 24dp", listOf(activity.getDrawable(R.drawable.ic_brand_goose)!!.mutate().apply {
                     setTint(activity.settingsColor(com.google.android.material.R.attr.colorOnSurfaceVariant))
                 }), 24)
-                dialog = MaterialAlertDialogBuilder(activity).setTitle("中州鹅 · 图标")
+                dialog = MaterialAlertDialogBuilder(activity).setTitle("企鹅韵 · 图标")
                     .setView(sheet).show()
             }
             instrumentation.waitForIdleSync()

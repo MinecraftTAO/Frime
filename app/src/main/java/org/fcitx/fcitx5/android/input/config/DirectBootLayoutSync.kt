@@ -91,6 +91,7 @@ internal class DirectBootLayoutSync(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val changes = Channel<Unit>(Channel.CONFLATED)
     private val rewatch = AtomicBoolean(false)
+    @Volatile private var refreshingSelf = false
     private val observers = DirectoryObservers.shared
     private var rootWatcher: DirectoryObserverRegistry.Subscription? = null
     private var configWatcher: DirectoryObserverRegistry.Subscription? = null
@@ -167,6 +168,15 @@ internal class DirectBootLayoutSync(
         watchedRoot = null
     }
 
+    private fun refreshObserver(directory: File) {
+        refreshingSelf = true
+        try {
+            observers.refresh(directory)
+        } finally {
+            refreshingSelf = false
+        }
+    }
+
     private fun sync(): Boolean {
         val root = context.getExternalFilesDir(null)?.canonicalFile
         if (root == null || !root.isDirectory) {
@@ -190,13 +200,13 @@ internal class DirectBootLayoutSync(
             }
             watchedRoot = root
         } else if (rootWatcher?.isWatching != true) {
-            observers.refresh(root)
+            refreshObserver(root)
         }
         if (rootWatcher?.isWatching != true) return false
 
         val config = File(root, "config")
         val needsRewatch = rewatch.getAndSet(false)
-        if (needsRewatch) observers.refresh(config)
+        if (needsRewatch) refreshObserver(config)
         val configMask = if (symbolCatalogEntries.isNotEmpty() || keySoundsStore != null) {
             LAYOUT_EVENTS or FileObserver.CREATE
         } else {
@@ -207,84 +217,100 @@ internal class DirectBootLayoutSync(
                 if (event and SELF_EVENTS != 0) {
                     rewatch.set(true)
                     requestSync()
-                } else if ((symbolCatalogEntries.isNotEmpty() && path == UserConfigFiles.SYMBOL_CATALOG_DIR_NAME) ||
-                    (keySoundsStore != null && path == UserConfigFiles.KEY_SOUND_DIR_NAME)
+                } else if (event != 0 && ((symbolCatalogEntries.isNotEmpty() && path == UserConfigFiles.SYMBOL_CATALOG_DIR_NAME) ||
+                    (keySoundsStore != null && path == UserConfigFiles.KEY_SOUND_DIR_NAME))
                 ) {
                     rewatch.set(true)
                     requestSync()
                 } else if (event and FileObserver.CREATE != 0) {
                     // Only directory creation events above need handling; wait for CLOSE_WRITE/MOVED_TO for files.
-                } else if (event == 0 || path == selectedFileName ||
+                } else if (event == 0) {
+                    if (!refreshingSelf) requestSync()
+                } else if (path == selectedFileName ||
                     (popupStore != null && path == UserConfigFiles.POPUP_PRESET_FILE_NAME) ||
                     (buttonsStore != null && path == UserConfigFiles.BUTTONS_LAYOUT_FILE_NAME)) {
                     requestSync()
                 }
             }
         } else if (config.isDirectory && configWatcher?.isWatching != true) {
-            observers.refresh(config)
+            refreshObserver(config)
         }
         val symbolCatalogsRoot = File(config, UserConfigFiles.SYMBOL_CATALOG_DIR_NAME)
         if (symbolCatalogEntries.isNotEmpty()) {
-            if (needsRewatch) observers.refresh(symbolCatalogsRoot)
+            if (needsRewatch) refreshObserver(symbolCatalogsRoot)
             if (symbolCatalogsRootWatcher == null) {
                 symbolCatalogsRootWatcher = observers.subscribe(symbolCatalogsRoot, ROOT_EVENTS) { event, path ->
-                    if (event and SELF_EVENTS != 0 || path == null ||
-                        symbolCatalogEntries.any { it.target.type.subDir == path }
-                    ) {
+                    if (event and SELF_EVENTS != 0) {
+                        rewatch.set(true)
+                        requestSync()
+                    } else if (event == 0) {
+                        if (!refreshingSelf) requestSync()
+                    } else if (symbolCatalogEntries.any { it.target.type.subDir == path }) {
                         rewatch.set(true)
                         requestSync()
                     }
                 }
             } else if (symbolCatalogsRoot.isDirectory && symbolCatalogsRootWatcher?.isWatching != true) {
-                observers.refresh(symbolCatalogsRoot)
+                refreshObserver(symbolCatalogsRoot)
             }
             for (entry in symbolCatalogEntries) {
                 val subDir = File(symbolCatalogsRoot, entry.target.type.subDir)
-                if (needsRewatch) observers.refresh(subDir)
+                if (needsRewatch) refreshObserver(subDir)
                 if (entry.watcher == null) {
                     entry.watcher = observers.subscribe(subDir, LAYOUT_EVENTS) { event, path ->
                         if (event and SELF_EVENTS != 0) {
                             rewatch.set(true)
                             requestSync()
-                        } else if (event == 0 || path == entry.selectedFileName) {
+                        } else if (event == 0) {
+                            if (!refreshingSelf) requestSync()
+                        } else if (path == entry.selectedFileName) {
                             requestSync()
                         }
                     }
                 } else if (subDir.isDirectory && entry.watcher?.isWatching != true) {
-                    observers.refresh(subDir)
+                    refreshObserver(subDir)
                 }
             }
         }
         val keySoundsDir = File(config, UserConfigFiles.KEY_SOUND_DIR_NAME)
         if (keySoundsStore != null) {
-            if (needsRewatch) observers.refresh(keySoundsDir)
+            if (needsRewatch) refreshObserver(keySoundsDir)
             if (keySoundsWatcher == null) {
                 keySoundsWatcher = observers.subscribe(keySoundsDir, LAYOUT_EVENTS) { event, path ->
                     if (event and SELF_EVENTS != 0) {
                         rewatch.set(true)
                         requestSync()
-                    } else if (event == 0 || (path != null && UserConfigFiles.isValidKeySoundName(path))) {
+                    } else if (event == 0) {
+                        if (!refreshingSelf) requestSync()
+                    } else if (path != null && UserConfigFiles.isValidKeySoundName(path)) {
                         requestSync()
                     }
                 }
             } else if (keySoundsDir.isDirectory && keySoundsWatcher?.isWatching != true) {
-                observers.refresh(keySoundsDir)
+                refreshObserver(keySoundsDir)
             }
         }
         val buttonIconsDir = File(root, ButtonIconFile.DIR)
         if (buttonIconsStore != null) {
-            if (needsRewatch) observers.refresh(buttonIconsDir)
+            if (needsRewatch) refreshObserver(buttonIconsDir)
             if (buttonIconsWatcher == null) {
                 buttonIconsWatcher = observers.subscribe(buttonIconsDir, LAYOUT_EVENTS or FileObserver.CREATE) { event, path ->
-                    if (event and SELF_EVENTS != 0 || event and FileObserver.CREATE != 0) {
+                    if (event and SELF_EVENTS != 0) {
                         rewatch.set(true)
                         requestSync()
-                    } else if (event == 0 || (path != null && !path.endsWith(".tmp"))) {
+                    } else if (event == 0) {
+                        if (!refreshingSelf) requestSync()
+                    } else if (event and FileObserver.CREATE != 0) {
+                        if (path != null && !path.endsWith(".tmp") && File(buttonIconsDir, path).isDirectory) {
+                            rewatch.set(true)
+                            requestSync()
+                        }
+                    } else if (path != null && !path.endsWith(".tmp")) {
                         requestSync()
                     }
                 }
             } else if (buttonIconsDir.isDirectory && buttonIconsWatcher?.isWatching != true) {
-                observers.refresh(buttonIconsDir)
+                refreshObserver(buttonIconsDir)
             }
             val currentSubdirs = buttonIconsDir.listFiles()
                 ?.filter { it.isDirectory && it.name != "." && it.name != ".." }
@@ -295,19 +321,21 @@ internal class DirectBootLayoutSync(
                 buttonIconSubdirWatchers.remove(key)?.close()
             }
             for ((subName, subDir) in currentSubdirs) {
-                if (needsRewatch) observers.refresh(subDir)
+                if (needsRewatch) refreshObserver(subDir)
                 val existing = buttonIconSubdirWatchers[subName]
                 if (existing == null) {
                     buttonIconSubdirWatchers[subName] = observers.subscribe(subDir, LAYOUT_EVENTS) { event, path ->
                         if (event and SELF_EVENTS != 0) {
                             rewatch.set(true)
                             requestSync()
-                        } else if (event == 0 || (path != null && !path.endsWith(".tmp"))) {
+                        } else if (event == 0) {
+                            if (!refreshingSelf) requestSync()
+                        } else if (path != null && !path.endsWith(".tmp")) {
                             requestSync()
                         }
                     }
                 } else if (!existing.isWatching) {
-                    observers.refresh(subDir)
+                    refreshObserver(subDir)
                 }
             }
         }
