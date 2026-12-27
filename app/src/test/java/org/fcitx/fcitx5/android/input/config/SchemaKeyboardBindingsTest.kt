@@ -56,7 +56,7 @@ class SchemaKeyboardBindingsTest {
             keyboard.textKeyboardLayoutProfile.setValue("global")
             bindings.bind("a", "custom")
             fun expect(schema: String, ascii: Boolean, profile: String) {
-                TextKeyboard.ime = cache.get(ascii, schema, "同名方案", "中州韵")
+                TextKeyboard.ime = cache.get(ascii, schema, "同名方案", "企鹅韵")
                 assertEquals(profile, TextKeyboard.textLayoutJson?.get("source")?.toString()?.trim('"'))
             }
             expect("a", false, "custom")
