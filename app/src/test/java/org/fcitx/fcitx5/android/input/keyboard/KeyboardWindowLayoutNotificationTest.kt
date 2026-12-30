@@ -27,7 +27,6 @@ import org.fcitx.fcitx5.android.data.theme.ThemePreset
 import org.fcitx.fcitx5.android.input.CandidatesView
 import org.fcitx.fcitx5.android.input.FcitxInputMethodService
 import org.fcitx.fcitx5.android.input.InputView
-import org.fcitx.fcitx5.android.input.bar.KawaiiBarComponent
 import org.fcitx.fcitx5.android.input.broadcast.PagedCandidateReceiver
 import org.fcitx.fcitx5.android.input.broadcast.PreeditEmptyStateComponent
 import org.fcitx.fcitx5.android.input.dependency.InputUniqueComponent
@@ -54,7 +53,7 @@ import org.robolectric.util.ReflectionHelpers
 @Config(sdk = [30], application = FcitxApplication::class, shadows = [EditorApplicationShadow::class])
 class KeyboardWindowLayoutNotificationTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-    private val entry = InputMethodEntry("rime")
+    private var entry = InputMethodEntry("rime")
     private var panel = FcitxEvent.InputPanelEvent.Data()
     private var candidateContext = CandidateActionContext(1, 3)
     private var candidateEvent: FcitxEvent<*>? = null
@@ -306,36 +305,32 @@ class KeyboardWindowLayoutNotificationTest {
     }
 
     @Test
-    fun sameTargetSwitchLayoutRefreshesTheBarLayoutState() {
-        SplitKeyboardStateManager.init(RuntimeEnvironment.getApplication())
-        val service = visualService()
-        val inputView = InputView(service, connection, ThemePreset.PixelLight)
-            .also { this.inputView = it }
-        service.inputView = inputView
-        shadowOf(Looper.getMainLooper()).idle()
+    fun sameTargetSwitchLayoutRefreshesImeWithoutReplacingTheKeyboard() {
+        val input = createInputView()
+        val window = ReflectionHelpers.getField<KeyboardWindow>(input, "keyboardWindow")
+        val manager = ReflectionHelpers.getField<InputWindowManager>(input, "windowManager")
+        assertTrue(manager.isAttached(window))
+        val keyboard = window.currentKeyboard
+        assertTrue(keyboard is TextKeyboard)
 
-        val keyboardWindow = ReflectionHelpers.getField<KeyboardWindow>(inputView, "keyboardWindow")
-        val windowManager = ReflectionHelpers.getField<InputWindowManager>(inputView, "windowManager")
-        val bar = ReflectionHelpers.getField<KawaiiBarComponent>(inputView, "kawaiiBar")
-        assertTrue(windowManager.isAttached(keyboardWindow))
-        assertEquals(
-            TextKeyboard.Name,
-            ReflectionHelpers.getField<String>(keyboardWindow, "currentKeyboardName")
-        )
+        // The cached IME can change while the visible layout target stays the same.
+        val previousIme = TextKeyboard.ime
+        try {
+            entry = entry.copy(label = "updated")
+            window.switchLayout(
+                TextKeyboard.Name,
+                remember = false,
+                inheritTextHeight = false,
+                notifyHeightChange = false
+            )
+            shadowOf(Looper.getMainLooper()).idle()
 
-        // A numeric-override redirect can keep the same visible keyboard target while changing
-        // whether that target is numeric. Seed the stale bar state directly; the regression is
-        // whether the same-target branch publishes the current state at all.
-        ReflectionHelpers.setField(bar, "isKeyboardLayoutNumber", true)
-        keyboardWindow.switchLayout(
-            TextKeyboard.Name,
-            remember = false,
-            inheritTextHeight = false,
-            notifyHeightChange = false
-        )
-        shadowOf(Looper.getMainLooper()).idle()
-
-        assertFalse(ReflectionHelpers.getField<Boolean>(bar, "isKeyboardLayoutNumber"))
+            assertTrue(manager.isAttached(window))
+            assertSame(keyboard, window.currentKeyboard)
+            assertEquals(entry, TextKeyboard.ime)
+        } finally {
+            TextKeyboard.ime = previousIme
+        }
     }
 
     private fun defaultValue(type: Class<*>): Any? = when {
