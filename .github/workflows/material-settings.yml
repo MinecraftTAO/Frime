@@ -5,6 +5,7 @@ on:
   push:
     branches: [main, 'ui/**', 'fix/**']
     paths:
+      - 'app/src/main/assets/assistants/**'
       - 'app/src/main/java/**/ui/**'
       - 'app/src/main/java/**/input/dialog/**'
       - 'app/src/main/java/**/clipboardsync/ui/**'
