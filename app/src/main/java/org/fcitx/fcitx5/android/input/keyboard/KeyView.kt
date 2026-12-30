@@ -258,15 +258,14 @@ abstract class KeyView(
     var onWaterRippleRequest: ((keyView: KeyView, localX: Float, localY: Float) -> Unit)? = null
     var onKeyEffectRequest: ((KeyView) -> Unit)? = null
     private val waterRippleOcclusionChangedListeners = LinkedHashSet<() -> Unit>()
-    internal var statisticsKeyLabel: String? = null
-    internal var onStatisticsPress: ((KeyView) -> Unit)? = null
+    internal var testKeyLabel: String? = null
     internal var stickyModifier: StickyModifier? = null
     internal var stickyModifierGesture: StickyModifierGesture? = null
 
     /** 是否由粘滞键的激活配色接管键面（仅 StickyModifierKey 为 true）。 */
     internal var isStickyActiveAppearance = false
         private set
-    private var statisticsTouchActive = false
+    private var keyEffectTouchActive = false
 
     /**
      * [KeyView] contains 2 parts: `TouchEventView` and `AppearanceView`.
@@ -811,12 +810,11 @@ abstract class KeyView(
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> if (isEnabled && !statisticsTouchActive) {
-                statisticsTouchActive = true
-                onStatisticsPress?.invoke(this)
+            MotionEvent.ACTION_DOWN -> if (isEnabled && !keyEffectTouchActive) {
+                keyEffectTouchActive = true
                 onKeyEffectRequest?.invoke(this)
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> statisticsTouchActive = false
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> keyEffectTouchActive = false
         }
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             if (rippleMode == KeyRippleMode.Spread) onWaterRippleRequest?.invoke(this, event.x, event.y)
@@ -839,14 +837,13 @@ abstract class KeyView(
 
     override fun onConfirmedOverlappingTap(x: Float, y: Float) {
         if (isEnabled) onKeyEffectRequest?.invoke(this)
-        onStatisticsPress?.invoke(this)
         if (rippleMode == KeyRippleMode.Spread) onWaterRippleRequest?.invoke(this, x, y)
         startJelly(x, y)
         super.onConfirmedOverlappingTap(x, y)
     }
 
     override fun onDetachedFromWindow() {
-        statisticsTouchActive = false
+        keyEffectTouchActive = false
         jellyEffect?.cancel()
         super.onDetachedFromWindow()
     }

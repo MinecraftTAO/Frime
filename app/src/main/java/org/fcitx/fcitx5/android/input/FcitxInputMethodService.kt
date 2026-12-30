@@ -95,7 +95,6 @@ import org.fcitx.fcitx5.android.daemon.FcitxDaemon
 import org.fcitx.fcitx5.android.daemon.FcitxDisconnectedException
 import org.fcitx.fcitx5.android.data.InputFeedbacks
 import org.fcitx.fcitx5.android.data.stats.InputStats
-import org.fcitx.fcitx5.android.data.stats.StatsLayout
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.input.candidates.floating.FloatingCandidatesMode
 import org.fcitx.fcitx5.android.input.candidates.floating.FloatingCandidatesPosition
@@ -206,10 +205,6 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     private var statisticsStore: InputStats? = null
     private var statisticsSourceStore: InputStats? = null
     private var statisticsSourceCache: InputStatisticsSource? = null
-    private var lastStatisticsLayout: Pair<String, StatsLayout>? = null
-    private var lastStatisticsLayoutEpoch = -1L
-    private var statisticsSchemaActions: Array<org.fcitx.fcitx5.android.core.Action>? = null
-    private var statisticsSchema: Pair<String, String>? = null
     internal val macroInput = org.fcitx.fcitx5.android.input.keyboard.MacroInputController {
         Timber.w(it, "Failed to release a macro key")
     }
@@ -792,36 +787,6 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     }
 
     internal fun isStatisticsRecordingEnabled(): Boolean = activeStatistics() != null
-
-    internal fun recordStatisticsHeat(label: String, layout: StatsLayout) {
-        val store = activeStatistics() ?: return
-        if (!::fcitx.isInitialized) return
-        val epoch = store.recordingEpoch
-        try {
-            val schema = fcitx.runImmediately {
-                if (!acceptsInput) return@runImmediately null
-                val actions = statusAreaActionsCached
-                if (actions === statisticsSchemaActions) return@runImmediately statisticsSchema
-                statisticsSchemaActions = actions
-                statisticsSchema = null
-                val selected = org.fcitx.fcitx5.android.ui.main.settings.behavior.manager.SubModeManager.resolveSelectedSchemaAction(actions)
-                    ?: return@runImmediately null
-                fun find(items: Array<org.fcitx.fcitx5.android.core.Action>): org.fcitx.fcitx5.android.core.Action? =
-                    items.firstNotNullOfOrNull { item -> if (item.id == selected) item else item.menu?.let(::find) }
-                find(actions)?.let { it.name to it.shortText }.also { statisticsSchema = it }
-            } ?: return
-            store.recordHeat(schema.first, schema.second, label, expectedEpoch = epoch)
-            val current = schema.first to layout
-            if (layout.geometry.isNotEmpty() && (current != lastStatisticsLayout || epoch != lastStatisticsLayoutEpoch)) {
-                lastStatisticsLayout = current
-                lastStatisticsLayoutEpoch = epoch
-                lifecycleScope.launch {
-                    try { store.setLayout(schema.first, layout, expectedEpoch = epoch) }
-                    catch (_: Exception) { /* Statistics never interrupts the keyboard. */ }
-                }
-            }
-        } catch (_: Exception) { /* A statistics failure must not reject a press. */ }
-    }
 
     private fun recordStatisticsKey(event: FcitxEvent.StatisticsKeyEvent) {
         if (event.inputSession == 0L || !FcitxDaemon.isCurrentInputSession(event.inputSession)) return

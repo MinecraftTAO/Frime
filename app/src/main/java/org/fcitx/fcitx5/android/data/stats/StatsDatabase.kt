@@ -10,18 +10,17 @@ import android.database.sqlite.SQLiteOpenHelper
 import java.io.File
 
 /** All calls are made by InputStats' IO worker. Nothing opens the database on an input thread. */
-internal class StatsDatabase(context: Context, name: String = "input-statistics.db") : SQLiteOpenHelper(StatsStorageContext(context), name, null, 2) {
+internal class StatsDatabase(context: Context, name: String = "input-statistics.db") : SQLiteOpenHelper(StatsStorageContext(context), name, null, 3) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE settings (id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL, words INTEGER NOT NULL)")
         db.execSQL("INSERT INTO settings VALUES (1,0,0)")
         db.execSQL("CREATE TABLE schemas (id TEXT PRIMARY KEY, name TEXT NOT NULL, career INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE buckets (day TEXT NOT NULL, schema_id TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(day,schema_id))")
-        db.execSQL("CREATE TABLE layouts (schema_id TEXT PRIMARY KEY, data TEXT NOT NULL)")
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        check(oldVersion == 1 && newVersion == 2) { "Unsupported statistics database version" }
-        // Buckets are JSON values: new fields decode to zero. Leave version-1 rows untouched
-        // so historical deletion totals remain unattributed instead of guessing composition.
+        check(oldVersion in 1..2 && newVersion == 3) { "Unsupported statistics database version" }
+        // Leave bucket JSON untouched: missing v1 correction counters still default to zero.
+        db.execSQL("DROP TABLE IF EXISTS layouts")
     }
 
     fun settings(): Pair<Boolean, Boolean> = readableDatabase.rawQuery("SELECT enabled,words FROM settings WHERE id=1", null).use {
@@ -64,21 +63,12 @@ internal class StatsDatabase(context: Context, name: String = "input-statistics.
         val (where, args) = selection(range, schemaId)
         writableDatabase.delete("buckets", where.removePrefix(" WHERE ").takeIf { it.isNotEmpty() }, args)
     }
-    fun layouts(): Map<String, StatsLayout> = readableDatabase.rawQuery("SELECT schema_id,data FROM layouts", null).use { cursor ->
-        buildMap { while (cursor.moveToNext()) put(cursor.getString(0), StatsArchive.json.decodeFromString<StatsLayout>(cursor.getString(1))) }
-    }
-    fun layout(schemaId: String, layout: StatsLayout) {
-        writableDatabase.insertWithOnConflict("layouts", null, ContentValues().apply {
-            put("schema_id", schemaId); put("data", StatsArchive.json.encodeToString(layout))
-        }, SQLiteDatabase.CONFLICT_REPLACE).also { check(it != -1L) }
-    }
     fun replace(archive: StatsArchive) = transaction { db ->
-        db.delete("buckets", null, null); db.delete("schemas", null, null); db.delete("layouts", null, null)
+        db.delete("buckets", null, null); db.delete("schemas", null, null)
         save(archive.buckets, archive.schemas)
-        archive.layouts.forEach { (id, layout) -> this.layout(id, layout) }
     }
     fun clearAll() = transaction { db ->
-        db.delete("buckets", null, null); db.delete("schemas", null, null); db.delete("layouts", null, null)
+        db.delete("buckets", null, null); db.delete("schemas", null, null)
         settings(enabled = false, words = false)
     }
     private fun selection(range: StatsRange, schemaId: String?): Pair<String, Array<String>> {

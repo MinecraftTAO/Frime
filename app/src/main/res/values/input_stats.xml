@@ -5,8 +5,6 @@
     <string name="stats_cloud_mixed_description">当前筛选范围内的字与词合并展示</string>
     <string name="stats_speed_section">输入速度</string>
     <string name="stats_cpm_unit">字／分钟</string>
-    <string name="stats_heatmap_scroll">左右滑动查看完整键位</string>
-    <string name="stats_heatmap_shared_bars">键盘布局过宽，以下按频次列出全部按键记录</string>
     <string name="stats_level_number">等级 %1$d</string>
     <string name="stats_short_title">输入统计</string>
     <string name="stats_recording_settings">记录设置与隐私</string>
@@ -14,7 +12,7 @@
     <string-array name="stats_realm_names"><item>凡键</item><item>熟键</item><item>飞键</item><item>御码</item><item>通玄</item><item>码圣</item><item>码仙</item></string-array>
     <string-array name="stats_level_names"><item>初识键盘</item><item>指尖启程</item><item>一字一句</item><item>渐入佳境</item><item>字随心动</item><item>稳步前行</item><item>轻车熟路</item><item>指下生风</item><item>熟能生巧</item><item>运指如飞</item><item>笔随心至</item><item>落字有声</item><item>键行千里</item><item>文思泉涌</item><item>挥洒自如</item><item>行云流水</item><item>游刃有余</item><item>指尖生花</item><item>登峰造极</item><item>键道真君</item></string-array>
     <string name="stats_title">输入统计与字词云</string>
-    <string name="stats_summary">字数、速度、按键热力和字词频次</string>
+    <string name="stats_summary">字数、速度、按键数和字词频次</string>
     <string name="stats_record">记录输入统计</string>
     <string name="stats_words_record">记录字词频次</string>
     <string name="stats_privacy">仅在本机保存统计。密码、PIN 和隐私输入不记录；字词云会保存你输入过的字词频次。</string>
@@ -82,8 +80,6 @@
     <string name="stats_cloud_empty">开启字词记录后，使用方案输入汉字即可生成词云</string>
     <string name="stats_word_lengths">字词长度分布</string>
     <string name="stats_code_lengths">上屏码长分布</string>
-    <string name="stats_heatmap">按键热力</string>
-    <string name="stats_heatmap_empty">使用软键盘后显示键位热力</string>
     <string name="stats_trend">输入趋势</string>
     <string name="stats_restore">恢复统计备份</string>
     <string name="stats_backup">备份统计</string>

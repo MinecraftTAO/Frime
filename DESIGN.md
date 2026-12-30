@@ -20,7 +20,7 @@
 
 - 间距以 4 dp 为基准，邻近控件 8–12 dp，面板内边距 16 dp，大段内容 20–24 dp。
 - 输入框与下拉框 12 dp 圆角，分组卡片 20 dp，浮动面板 28 dp；沿用共用样式。
-- 标题约 20 sp、正文 14–16 sp、辅助文字 12 sp。跟随系统字体与缩放；键位热力图的固定字号例外见详细文档。
+- 标题约 20 sp、正文 14–16 sp、辅助文字 12 sp。跟随系统字体与缩放。
 - 普通操作按钮至少 48 dp 触摸高度。窄屏、大字号与 RTL 下完整换行；短窗口允许滚动到全部内容和操作。
 - 复用 `SettingsUiActivity`、`EditorUi`、`MaterialSpinner`、`Widget.FcitxSettings.TextField`；操作区用 `WrappingActionRow`，AI 使用其封装 `JsAppActionRow`。
 

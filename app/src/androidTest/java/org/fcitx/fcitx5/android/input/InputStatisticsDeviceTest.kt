@@ -52,11 +52,8 @@ class InputStatisticsDeviceTest {
     private val name = "stats-ui-${UUID.randomUUID()}"
     private val connection by lazy { FcitxDaemon.connect(name) }
     private val activities = mutableListOf<Activity>()
-    private data class ServiceStatsState(val store: InputStats?, val layout: Any?, val epoch: Long)
-    private val stores = IdentityHashMap<FcitxInputMethodService, ServiceStatsState>()
+    private val stores = IdentityHashMap<FcitxInputMethodService, InputStats?>()
     private val storeField = FcitxInputMethodService::class.java.getDeclaredField("statisticsStore").apply { isAccessible = true }
-    private val layoutField = FcitxInputMethodService::class.java.getDeclaredField("lastStatisticsLayout").apply { isAccessible = true }
-    private val epochField = FcitxInputMethodService::class.java.getDeclaredField("lastStatisticsLayoutEpoch").apply { isAccessible = true }
     private lateinit var stats: InputStats
 
     @Test fun realInputCountsAndKeyboardTestPasswordsStayPrivate() = runBlocking {
@@ -135,10 +132,6 @@ class InputStatisticsDeviceTest {
             assertEquals(3L, ordinary.totals.keys)
             assertEquals(3L, ordinary.totals.totalCodeLength)
             assertEquals(1L, ordinary.words["你"])
-            assertEquals(1L, ordinary.keyHeatmap["n"])
-            assertEquals(1L, ordinary.keyHeatmap["i"])
-            assertEquals(1L, ordinary.keyHeatmap["Space"])
-            assertTrue("Heatmap must retain the actual visible keyboard geometry", ordinary.layout?.geometry?.isNotEmpty() == true)
             capture("accepted-real-input")
             close(activity)
 
@@ -214,9 +207,7 @@ class InputStatisticsDeviceTest {
             } finally {
                 onMain {
                     stores.forEach { (service, original) ->
-                        storeField.set(service, original.store)
-                        layoutField.set(service, original.layout)
-                        epochField.setLong(service, original.epoch)
+                        storeField.set(service, original)
                     }
                     prefs.candidates.mode.setValue(previousFloating)
                     prefs.keyboard.textKeyboardLayoutProfile.setValue(previousLayout)
@@ -249,8 +240,7 @@ class InputStatisticsDeviceTest {
                 SystemClock.uptimeMillis() - stableAt >= 500
             if (active) {
                 service = candidate
-                if (!stores.containsKey(candidate)) stores[candidate!!] = ServiceStatsState(
-                    storeField.get(candidate) as InputStats?, layoutField.get(candidate), epochField.getLong(candidate))
+                if (!stores.containsKey(candidate)) stores[candidate!!] = storeField.get(candidate) as InputStats?
                 storeField.set(candidate, stats)
             }
             active
@@ -272,7 +262,7 @@ class InputStatisticsDeviceTest {
     private fun tapSoftKey(label: String) {
         var key: KeyView? = null
         await("Missing real keyboard key $label") {
-            key = windows().filterIsInstance<KeyView>().firstOrNull { it.statisticsKeyLabel == label && it.isShown && it.isEnabled }
+            key = windows().filterIsInstance<KeyView>().firstOrNull { it.testKeyLabel == label && it.isShown && it.isEnabled }
             key != null
         }
         tap(checkNotNull(key))

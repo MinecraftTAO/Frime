@@ -31,14 +31,12 @@ class StatsDataTest {
         assertEquals(0, StatsText.characters("中".repeat(StatsLimits.MAX_COMMIT_UNITS + 1)))
     }
 
-    @Test fun keyHeatAndChineseCommitsAreIndependentAndCountsSaturate() {
+    @Test fun keysAndChineseCommitsAreIndependentAndCountsSaturate() {
         val bucket = StatsBucket("2026-11-07", "wanxiang")
         bucket.key(false); bucket.key(true)
-        bucket.heat("中")
         bucket.commit(2, 5, "中文")
         assertEquals(2L, bucket.totals.keys)
         assertEquals(1L, bucket.totals.deletions)
-        assertEquals(mapOf("中" to 1L), bucket.heat)
         assertEquals(mapOf(5 to 1L), bucket.codeLengths)
         assertEquals(mapOf(2 to 1L), bucket.wordLengths)
         assertEquals(2.5, bucket.totals.averageCodeLength, 0.001)
@@ -68,11 +66,10 @@ class StatsDataTest {
         }
     }
 
-    @Test fun wordAndHeatMapsRespectTheirCapacityLimits() {
+    @Test fun wordMapRespectsItsCapacityLimit() {
         val bucket = StatsBucket("2026-11-07", "wanxiang")
-        repeat(600) { index -> bucket.commit(1, 2, (0x4e00 + index).toChar().toString()); bucket.heat("K$index") }
+        repeat(600) { index -> bucket.commit(1, 2, (0x4e00 + index).toChar().toString()) }
         assertEquals(StatsLimits.MAX_WORDS, bucket.words.size)
-        assertEquals(StatsLimits.MAX_KEYS, bucket.heat.size)
         assertEquals(600L, bucket.totals.characters)
     }
 
@@ -91,7 +88,7 @@ class StatsDataTest {
         assertEquals(3.0, combined.peakKps, 0.001)
     }
 
-    @Test fun importsRejectMalformedRangesCountsVocabularyAndLayoutBeforeReplacement() {
+    @Test fun importsRejectMalformedRangesCountsAndVocabularyBeforeReplacement() {
         val schema = StatsSchema("wanxiang", "万象")
         val bucket = StatsBucket("2026-11-07", "wanxiang")
         val valid = StatsArchive(schemas = listOf(schema), buckets = listOf(bucket))
@@ -102,20 +99,5 @@ class StatsDataTest {
             valid.copy(buckets = listOf(bucket.copy(words = linkedMapOf("secret123" to 1L)))))) {
             assertThrows(IllegalArgumentException::class.java) { invalid.validate() }
         }
-        assertThrows(IllegalArgumentException::class.java) {
-            StatsArchive.validateLayout(StatsLayout(geometry = listOf(StatsKeyGeometry("a", Float.NaN, 0f, 1f, 1f))))
-        }
-        assertThrows(IllegalArgumentException::class.java) {
-            StatsArchive.validateLayout(StatsLayout(geometry = listOf(StatsKeyGeometry("a", 0f, 0f, 1f, 1f, 32))))
-        }
-        StatsArchive.validateLayout(StatsLayout(geometry = listOf(StatsKeyGeometry("a", 0f, 0f, 1f, 1f, 31))))
-    }
-
-    @Test fun layoutsWrittenBeforeRowIndexesStillDecode() {
-        // Records stored by an older build have no "row" field; they must keep decoding and carry
-        // -1 so the heatmap can fall back to clustering by y.
-        val text = "{\"format\":\"zhongzhou-input-statistics\",\"version\":1,\"schemas\":[{\"id\":\"wanxiang\",\"name\":\"万象\"}],\"buckets\":[],\"layouts\":{\"wanxiang\":{\"geometry\":[{\"label\":\"a\",\"x\":0.0,\"y\":0.0,\"width\":0.1,\"height\":48.0}]}}}"
-        val archive = StatsArchive.decode(text)
-        assertEquals(-1, archive.layouts.getValue("wanxiang").geometry.single().row)
     }
 }

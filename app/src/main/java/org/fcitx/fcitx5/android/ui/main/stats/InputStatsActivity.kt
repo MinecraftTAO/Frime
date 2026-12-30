@@ -60,7 +60,9 @@ class InputStatsActivity : SettingsUiActivity() {
     private var actionBusy = false
     private val periodTitles = intArrayOf(R.string.stats_today,R.string.stats_week,R.string.stats_month,R.string.stats_year,R.string.stats_all)
     private val moduleTitles = intArrayOf(R.string.stats_overview,R.string.stats_peak,R.string.stats_cloud_chars,R.string.stats_cloud_words,
-        R.string.stats_cloud_mixed,R.string.stats_word_lengths,R.string.stats_code_lengths,R.string.stats_heatmap,R.string.stats_career)
+        R.string.stats_cloud_mixed,R.string.stats_word_lengths,R.string.stats_code_lengths,R.string.stats_career)
+    // Persisted IDs must not shift: 7 is retired and 8 still identifies the career panel.
+    private val shareModuleIds = moduleTitles.indices.map { if (moduleTitles[it] == R.string.stats_career) "8" else it.toString() }
     private val exportFile = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) action {
             val json = store.exportJson()
@@ -390,7 +392,7 @@ class InputStatsActivity : SettingsUiActivity() {
         return section(R.string.stats_calendar, panel)
     }
 
-    private fun modules(s: StatsSnapshot, sharedImage: Boolean = false): List<View> = listOf(
+    private fun modules(s: StatsSnapshot): List<View> = listOf(
         section(R.string.stats_overview,column().apply {
             addView(metrics(listOf(R.string.stats_commits to count(s.totals.commits),
                 R.string.stats_characters to count(s.totals.characters),R.string.stats_keys to count(s.totals.keys),R.string.stats_corrections to percent(s.totals.deletionRatio))))
@@ -415,7 +417,7 @@ class InputStatsActivity : SettingsUiActivity() {
         section(R.string.stats_code_lengths,StatsChartView(this).apply {
             emptyText=getString(R.string.stats_empty); setDistribution(s.codeLengths.toSortedMap().mapKeys { it.key.toString() })
         }),
-        heatmap(s,sharedImage),hero(s)
+        hero(s)
     )
     private fun hero(s: StatsSnapshot): View {
         val level=StatsPresentation.level(s.careerCharacters)
@@ -469,18 +471,6 @@ class InputStatsActivity : SettingsUiActivity() {
             emptyText=getString(R.string.stats_cloud_empty); accessibilityTitle=getString(title); setWords(words)
         },LinearLayout.LayoutParams(-1,dp(280)))
     })
-    private fun heatmap(s: StatsSnapshot,sharedImage: Boolean): View {
-        val chart=StatsChartView(this).apply {
-            emptyText=getString(R.string.stats_heatmap_empty)
-            val rows=StatsHeatmapRows.rows(s.layout?.geometry.orEmpty()).map { row ->
-                row.map { key -> StatsChartView.HeatKey(key.label,key.label,key.x,key.width,key.height) }
-            }
-            setKeyboardHeatmap(s.keyHeatmap,rows)
-        }
-        val hint=StatsTypography.text(this,getString(if (sharedImage) R.string.stats_heatmap_shared_bars
-            else R.string.stats_heatmap_scroll),StatsTypography.Role.LABEL)
-        return section(R.string.stats_heatmap,StatsHeatmapContent(this,chart,hint,sharedImage))
-    }
     private fun metrics(values: List<Pair<Int,String>>): View = StatsMetricGrid(this,values.size.coerceAtMost(4)).apply {
         values.forEach { (label,value) -> addView(column().apply {
             gravity=Gravity.CENTER_HORIZONTAL
@@ -500,10 +490,10 @@ class InputStatsActivity : SettingsUiActivity() {
         val scopeLabel = getString(R.string.stats_share_scope,schemaName(),getString(periodTitles[period]))
         val textReport = report(snapshot)
         val prefs=getSharedPreferences("input-stats-share",MODE_PRIVATE)
-        val chosen=prefs.getStringSet("modules",setOf("0","2","3","7"))!!.toMutableSet()
+        val chosen=prefs.getStringSet("modules",setOf("0","2","3"))!!.intersect(shareModuleIds.toSet()).toMutableSet()
         MaterialAlertDialogBuilder(this).setTitle(R.string.stats_share)
-            .setMultiChoiceItems(moduleTitles.map(::getString).toTypedArray(),moduleTitles.indices.map { it.toString() in chosen }.toBooleanArray()) { _,i,checked ->
-                if (checked) chosen+=i.toString() else chosen-=i.toString()
+            .setMultiChoiceItems(moduleTitles.map(::getString).toTypedArray(),shareModuleIds.map { it in chosen }.toBooleanArray()) { _,i,checked ->
+                if (checked) chosen+=shareModuleIds[i] else chosen-=shareModuleIds[i]
             }.setNegativeButton(android.R.string.cancel,null)
             .setNeutralButton(R.string.stats_share_text) { _,_ -> action {
                 checkShareSnapshot(snapshot)
@@ -523,7 +513,7 @@ class InputStatsActivity : SettingsUiActivity() {
             setPadding(dp(16),dp(20),dp(16),dp(20)); setBackgroundColor(settingsColor(com.google.android.material.R.attr.colorSurfaceContainer))
             addView(text(R.string.stats_title,true),block())
             addView(text(scopeLabel),block())
-            modules(s,sharedImage=true).forEachIndexed { index,view -> if (index.toString() in chosen) addView(view,block()) }
+            modules(s).forEachIndexed { index,view -> if (shareModuleIds[index] in chosen) addView(view,block()) }
         }
         page.layoutDirection=View.LAYOUT_DIRECTION_LTR
         val width=measureStatsSharePage(page,scroll.width)
@@ -606,24 +596,7 @@ class InputStatsActivity : SettingsUiActivity() {
 
 /** Measure the same fixed-width tree that will be painted into the PNG. */
 internal fun measureStatsSharePage(page: ViewGroup, preferredWidth: Int): Int {
-    var minimumWidth = 0L
-    fun visit(view: View) {
-        if (view is StatsChartView && view.preferredMinimumWidth > 0) {
-            var required = view.preferredMinimumWidth.toLong()
-            var child: View = view
-            while (child !== page) {
-                (child.layoutParams as? ViewGroup.MarginLayoutParams)?.let { required += it.leftMargin + it.rightMargin }
-                val parent = child.parent as? ViewGroup ?: break
-                required += parent.paddingLeft + parent.paddingRight
-                child = parent
-            }
-            minimumWidth = maxOf(minimumWidth, required)
-        }
-        if (view is ViewGroup) repeat(view.childCount) { visit(view.getChildAt(it)) }
-    }
-    visit(page)
-    val width = maxOf(preferredWidth.coerceAtLeast(240).toLong(), minimumWidth)
-        .coerceAtMost(StatsImageRenderer.MAX_WIDTH.toLong()).toInt()
+    val width = preferredWidth.coerceIn(240, StatsImageRenderer.MAX_WIDTH)
     page.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
         View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
     return width

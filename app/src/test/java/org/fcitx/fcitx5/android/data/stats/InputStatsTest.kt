@@ -31,21 +31,19 @@ class InputStatsTest {
             assertFalse(stats.isEnabled)
             assertFalse(stats.recordKey("wx", "万象", "a", wallTimeMs = wall))
             stats.setEnabled(true)
+            assertFalse(stats.recordKey("wx", "万象", "secret", sensitive = true, wallTimeMs = wall))
             assertFalse(stats.recordCommit("wx", "万象", "秘密", 4, sensitive = true, wallTimeMs = wall))
-            assertFalse(stats.recordHeat("wx", "万象", "secret", sensitive = true, wallTimeMs = wall))
             assertTrue(stats.recordKey("wx", "万象", "a", wallTimeMs = wall, monotonicTimeMs = 1000))
             assertTrue(stats.recordCommit("wx", "万象", "中文", 5, wallTimeMs = wall, monotonicTimeMs = 3000))
             var result = stats.snapshot()
+            assertEquals(1L, result.totals.keys)
             assertEquals(2L, result.totals.characters)
             assertTrue(result.words.isEmpty())
-            assertTrue(result.keyHeatmap.isEmpty())
             stats.setWordFrequencyEnabled(true)
             assertTrue(stats.recordCommit("wx", "万象", "输入", 5, wallTimeMs = wall, monotonicTimeMs = 5000))
-            assertTrue(stats.recordHeat("wx", "万象", "a", wallTimeMs = wall))
             assertFalse(stats.recordCommit("wx", "万象", "abc中文", 5, wallTimeMs = wall))
             result = stats.snapshot()
             assertEquals(4L, result.totals.characters)
-            assertEquals(mapOf("a" to 1L), result.keyHeatmap)
             assertEquals(mapOf("输" to 1L, "入" to 1L, "输入" to 1L), result.words)
             assertFalse(stats.exportJson().contains("秘密"))
         }
@@ -125,7 +123,6 @@ class InputStatsTest {
         useStats { stats ->
             stats.setEnabled(true); stats.setWordFrequencyEnabled(true)
             stats.recordCommit("wx", "万象", "中文", 3, wallTimeMs = wall)
-            stats.setLayout("wx", StatsLayout(rows = listOf(listOf("a", "b"))))
             val exported = stats.exportJson()
             stats.recordCommit("wx", "万象", "增加", 3, wallTimeMs = wall)
             assertEquals(4L, stats.snapshot().totals.characters)
@@ -133,7 +130,6 @@ class InputStatsTest {
             stats.importJson(exported)
             assertFalse(stats.isEnabled)
             assertEquals(2L, stats.snapshot().totals.characters)
-            assertEquals(listOf(listOf("a", "b")), stats.snapshot().layout!!.rows)
             assertTrue(File(RuntimeEnvironment.getApplication().noBackupFilesDir, "input-stats-before-import.json").isFile)
             assertTrue(runCatching { stats.importJson("{\"version\":999}") }.isFailure)
             assertEquals(2L, stats.snapshot().totals.characters)
@@ -149,7 +145,6 @@ class InputStatsTest {
             stats.setEnabled(true)
             assertTrue(stats.recordingEpoch > beforeDisable)
             assertFalse(stats.recordCommit("wx", "万象", "旧词", 3, wallTimeMs = wall, expectedEpoch = beforeDisable))
-            assertFalse(stats.recordHeat("wx", "万象", "a", wallTimeMs = wall, expectedEpoch = beforeDisable))
             assertEquals(1L, stats.snapshot().totals.keys)
             val beforeClear = stats.recordingEpoch
             stats.clear()
@@ -174,7 +169,9 @@ class InputStatsTest {
     }
 
     @Test @Config(sdk = [35]) fun directBootStorageNeverOpensAStatisticsDatabase() = runBlocking {
-        val context = RuntimeEnvironment.getApplication().createDeviceProtectedStorageContext()
+        val app = RuntimeEnvironment.getApplication()
+        val context = app.createDeviceProtectedStorageContext()
+        assertTrue(context.isDeviceProtectedStorage)
         val name = "locked.db"
         val stats = InputStats(context, name)
         try {
@@ -182,15 +179,15 @@ class InputStatsTest {
             assertFalse(stats.isEnabled)
             assertTrue(runCatching { stats.setEnabled(true) }.isFailure)
             assertFalse(context.getDatabasePath(name).exists())
+            assertFalse(File(app.noBackupFilesDir, "input-stats/$name").exists())
             assertFalse(File(context.noBackupFilesDir, "input-stats/$name").exists())
         } finally { stats.close() }
     }
 
-    @Test fun privacyResetRemovesLifetimeLayoutVocabularyAndImportBackupAndRejectsLateLayout() = runBlocking {
+    @Test fun privacyResetRemovesLifetimeVocabularyAndImportBackup() = runBlocking {
         useStats { stats ->
             stats.setEnabled(true); stats.setWordFrequencyEnabled(true)
             stats.recordCommit("wx", "万象", "中文", 3, wallTimeMs = wall)
-            stats.setLayout("wx", StatsLayout(rows = listOf(listOf("a"))))
             stats.importJson(stats.exportJson())
             val context = RuntimeEnvironment.getApplication()
             val interruptedBackup = File(context.noBackupFilesDir, "input-stats-before-import.json.tmp")
@@ -204,14 +201,12 @@ class InputStatsTest {
             }
             val oldEpoch = stats.recordingEpoch
             stats.clearAllData()
-            stats.setLayout("wx", StatsLayout(rows = listOf(listOf("late"))), expectedEpoch = oldEpoch)
             val result = stats.snapshot()
             assertFalse(stats.isEnabled)
             assertFalse(stats.settings.value.wordFrequencyEnabled)
             assertEquals(0L, result.careerCharacters)
             assertTrue(result.schemas.isEmpty())
             assertTrue(result.words.isEmpty())
-            assertNull(result.layout)
             assertFalse(File(context.noBackupFilesDir, "input-stats-before-import.json").exists())
             assertFalse(interruptedBackup.exists())
             assertEquals("keep", unrelatedTemporaryFile.readText())

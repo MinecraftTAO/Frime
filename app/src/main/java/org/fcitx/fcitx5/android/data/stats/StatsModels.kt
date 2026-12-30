@@ -76,18 +76,8 @@ data class StatsTotals(val characters: Long = 0, val commits: Long = 0, val keys
 @Serializable data class StatsDay(val day: String, val totals: StatsTotals)
 /** The same day buckets before combining schemes, used for correctly weighted correction trends. */
 data class StatsSchemaDay(val schemaId: String, val day: String, val totals: StatsTotals)
-/**
- * One keycap of the keyboard snapshot.
- *
- * [row] is the index of the key row container that produced this key, or -1 for records written
- * before rows were stored. The heatmap groups by [row]; [y] stays as a diagnostic value and as
- * the fallback for older records.
- */
-@Serializable data class StatsKeyGeometry(val label: String, val x: Float, val y: Float, val width: Float,
-    val height: Float, val row: Int = -1)
-@Serializable data class StatsLayout(val rows: List<List<String>> = emptyList(), val geometry: List<StatsKeyGeometry> = emptyList())
 data class StatsSnapshot(val range: StatsRange, val schemaId: String?, val schemas: List<StatsSchema>,
     val totals: StatsTotals, val daily: List<StatsDay>, val codeLengths: Map<Int, Long>,
-    val wordLengths: Map<Int, Long>, val keyHeatmap: Map<String, Long>, val words: Map<String, Long>,
-    val careerCharacters: Long = 0, val layout: StatsLayout? = null, val recordingEpoch: Long = 0,
+    val wordLengths: Map<Int, Long>, val words: Map<String, Long>,
+    val careerCharacters: Long = 0, val recordingEpoch: Long = 0,
     val schemaDaily: List<StatsSchemaDay> = emptyList())

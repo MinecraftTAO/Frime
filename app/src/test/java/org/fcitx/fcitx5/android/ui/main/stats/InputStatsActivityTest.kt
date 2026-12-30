@@ -51,7 +51,7 @@ class InputStatsActivityTest {
     private lateinit var originalAppearance: SettingsUiPreferences.Selection
     private val moduleTitles = listOf(R.string.stats_career, R.string.stats_overview, R.string.stats_peak,
         R.string.stats_cloud_chars, R.string.stats_cloud_words, R.string.stats_cloud_mixed,
-        R.string.stats_word_lengths, R.string.stats_code_lengths, R.string.stats_heatmap)
+        R.string.stats_word_lengths, R.string.stats_code_lengths)
 
     @Before fun prepare() {
         val context = RuntimeEnvironment.getApplication()
@@ -79,22 +79,11 @@ class InputStatsActivityTest {
         val words = linkedMapOf("输入" to 220L, "中文" to 170L, "生活" to 92L, "世界" to 66L,
             "学习" to 52L, "键盘" to 38L, "明天" to 30L, "我" to 310L, "的" to 286L, "你" to 221L,
             "好" to 134L, "中" to 118L, "文" to 106L, "新" to 75L, "年" to 61L)
-        val geometry = mutableListOf<StatsKeyGeometry>()
-        listOf("qwertyuiop", "asdfghjkl", "zxcvbnm").forEachIndexed { row, keys ->
-            val offset = if (row == 1) .05f else if (row == 2) .15f else 0f
-            keys.forEachIndexed { column, key -> geometry += StatsKeyGeometry(key.toString(), offset + column*.1f, row*48f, .1f, 48f) }
-        }
-        geometry += listOf(StatsKeyGeometry("Shift",0f,96f,.15f,48f),StatsKeyGeometry("Backspace",.85f,96f,.15f,48f),
-            StatsKeyGeometry("123",0f,144f,.15f,48f),StatsKeyGeometry(",",.15f,144f,.1f,48f),
-            StatsKeyGeometry("Space",.25f,144f,.5f,48f),StatsKeyGeometry(".",.75f,144f,.1f,48f),StatsKeyGeometry("Enter",.85f,144f,.15f,48f))
-        val counts=geometry.mapIndexed { index,key -> key.label to (if (key.label == "Space") 2140L else 120L + (index*73)%800) }.toMap()
         return StatsSnapshot(StatsRange.today(), null,
             listOf(StatsSchema("one", "方案一", 5280), StatsSchema("two", "方案二", 9120)), totals,
             listOf(StatsDay(day, totals)), mapOf(2 to 560L, 3 to 1020L, 4 to 260L),
             mapOf(1 to 400L, 2 to 680L, 3 to 360L, 4 to 400L),
-            counts, words,
-            careerCharacters = 14400,
-            layout = StatsLayout(geometry = geometry))
+            words, careerCharacters = 14400)
     }
 
     private fun inject(activity: InputStatsActivity, snapshot: StatsSnapshot) {
@@ -103,7 +92,7 @@ class InputStatsActivityTest {
         ReflectionHelpers.callInstanceMethod<Unit>(activity, "render", ReflectionHelpers.ClassParameter.from(StatsSnapshot::class.java, snapshot))
     }
 
-    @Test fun allNineModulesRemainReachableInLightDarkLargeTextAndRtl() {
+    @Test fun allEightModulesRemainReachableInLightDarkLargeTextAndRtl() {
         runBlocking { store.setEnabled(true); store.setWordFrequencyEnabled(true) }
         for (name in listOf("light", "dark", "large-rtl")) {
             val large = name == "large-rtl"
@@ -143,22 +132,9 @@ class InputStatsActivityTest {
                 assertTrue("Speed values use the largest data type",speeds.all { it.textSize > values.maxOf { value -> value.textSize } && it.typeface.isBold })
                 (values + speeds).forEach(::assertCompleteValue)
                 assertTrue(labels.all { !it.typeface.isBold })
-                val heat=views(content).filterIsInstance<StatsChartView>().single { it.heatLayoutSnapshot().isNotEmpty() }
-                assertTrue(heat.parent is android.widget.HorizontalScrollView)
-                assertTrue(heat.width >= heat.preferredMinimumWidth)
-                val viewport = heat.parent as ViewGroup
-                val heatContent = viewport.parent as ViewGroup
-                val hint = views(heatContent).filterIsInstance<TextView>().single { it.text.toString() == activity.getString(R.string.stats_heatmap_scroll) }
-                assertEquals("The normal page must show the entire captured keyboard", viewport.width, heat.width)
-                assertEquals(View.GONE, hint.visibility)
-                assertEquals(33,heat.heatLayoutSnapshot().size)
-                assertTrue(heat.heatTextSnapshot().all { !it.percentage.text.contains('…') && !it.percentage.text.contains("...") })
-                heat.heatTextSnapshot().forEach { text ->
-                    listOf(text.label, text.percentage).forEach { line ->
-                        assertTrue(line.textSize <= 11 * activity.resources.displayMetrics.density + .01f)
-                    }
-                }
-                capture(heatContent, "page-$name-complete-heatmap")
+                val distributions = views(content).filterIsInstance<StatsChartView>()
+                assertEquals(2, distributions.size)
+                assertTrue(distributions.all { it.barLayoutSnapshot().isNotEmpty() })
                 assertEquals(3, views(content).filterIsInstance<WordCloudView>().size)
                 views(content).filterIsInstance<WordCloudView>().forEach { cloud ->
                     assertFalse(cloud.layoutSnapshot().isEmpty())
@@ -233,7 +209,44 @@ class InputStatsActivityTest {
         } finally { controller.get().finish(); controller.pause().stop().destroy() }
     }
 
-    @Test fun shareDialogHasNineModulesAndTextSharingDoesNotExposeCloudContents() {
+    @Test fun sharePageMeasuresAllRetainedModulesAndKeepsCareerSelectionAtItsOldId() {
+        val controller = Robolectric.buildActivity(InputStatsActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            awaitLoaded(activity)
+            val snapshot = populated()
+            inject(activity, snapshot)
+            val modules = ReflectionHelpers.callInstanceMethod<List<View>>(activity, "modules",
+                ReflectionHelpers.ClassParameter.from(StatsSnapshot::class.java, snapshot))
+            val page = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                modules.forEach { addView(it, LinearLayout.LayoutParams(-1, -2)) }
+            }
+            val width = measureStatsSharePage(page, 360)
+            assertEquals(360, width)
+            assertEquals(8, page.childCount)
+            assertTrue(page.measuredHeight in 1..StatsImageRenderer.MAX_HEIGHT)
+            page.layout(0, 0, width, page.measuredHeight)
+            val charts = views(page).filterIsInstance<StatsChartView>()
+            assertEquals(listOf(4, 3), charts.map { it.barLayoutSnapshot().size })
+            val bitmap = Bitmap.createBitmap(width, page.height, Bitmap.Config.ARGB_8888)
+            try { page.draw(Canvas(bitmap)) } finally { bitmap.recycle() }
+
+            val prefs = activity.getSharedPreferences("input-stats-share", android.content.Context.MODE_PRIVATE)
+            for ((id, selected) in listOf("7" to false, "8" to true)) {
+                prefs.edit().putStringSet("modules", setOf(id)).apply()
+                ReflectionHelpers.callInstanceMethod<Unit>(activity, "chooseShare")
+                val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+                layout(requireNotNull(dialog.window).decorView, 360)
+                dialog.listView.setSelection(7)
+                layout(requireNotNull(dialog.window).decorView, 360)
+                assertEquals(selected, dialog.listView.isItemChecked(7))
+                dialog.dismiss()
+            }
+        } finally { controller.get().finish(); controller.pause().stop().destroy() }
+    }
+
+    @Test fun shareDialogHasEightModulesAndTextSharingDoesNotExposeCloudContents() {
         val controller = Robolectric.buildActivity(InputStatsActivity::class.java).setup().visible()
         try {
             val activity = controller.get()
@@ -251,15 +264,15 @@ class InputStatsActivityTest {
             for (title in expectedMenu) assertTrue(items.any { it.title.toString() == activity.getString(title) })
             activity.onOptionsItemSelected(items.single { it.title.toString() == activity.getString(R.string.stats_share) })
             val dialog = ShadowDialog.getLatestDialog() as AlertDialog
-            assertEquals(9, dialog.listView.count)
+            assertEquals(8, dialog.listView.count)
             // AppCompat applies initial checks from ArrayAdapter.getView, not when
             // setMultiChoiceItems installs the adapter. Bind both ends of the real list.
             layout(requireNotNull(dialog.window).decorView, 360)
-            dialog.listView.setSelection(8)
+            dialog.listView.setSelection(7)
             layout(requireNotNull(dialog.window).decorView, 360)
             dialog.listView.setSelection(0)
             layout(requireNotNull(dialog.window).decorView, 360)
-            assertEquals(setOf(0, 2, 3, 7), (0 until 9).filter { dialog.listView.isItemChecked(it) }.toSet())
+            assertEquals(setOf(0, 2, 3), (0 until 8).filter { dialog.listView.isItemChecked(it) }.toSet())
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).performClick()
             shadowOf(Looper.getMainLooper()).idle()
             val chooser = shadowOf(activity).nextStartedActivity

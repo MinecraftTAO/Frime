@@ -8,7 +8,6 @@ import java.util.ArrayDeque
 internal object StatsLimits {
     const val MAX_SCHEMAS = 256
     const val MAX_WORDS = 512
-    const val MAX_KEYS = 128
     const val MAX_CODE_LENGTH = 256
     const val MAX_COMMIT_UNITS = 4096
     const val MAX_ARCHIVE_BYTES = 32 * 1024 * 1024
@@ -25,7 +24,7 @@ internal val StatsTotals.nonComposingDeletions: Long get() = postCommitDeletions
 @Serializable
 internal data class StatsBucket(val day: String, val schemaId: String, var totals: StatsTotals = StatsTotals(),
     val codeLengths: MutableMap<Int, Long> = linkedMapOf(), val wordLengths: MutableMap<Int, Long> = linkedMapOf(),
-    val heat: MutableMap<String, Long> = linkedMapOf(), val words: MutableMap<String, Long> = linkedMapOf(),
+    val words: MutableMap<String, Long> = linkedMapOf(),
     val speedTail: MutableList<StatsSpeedSample> = mutableListOf()) {
     fun key(deletion: Boolean, composing: Boolean? = null) {
         // A key and its classification are one observation. Never advance a subset on saturation.
@@ -37,7 +36,6 @@ internal data class StatsBucket(val day: String, val schemaId: String, var total
             composingDeletions = totals.composingDeletions + if (deletion && composing == true) 1 else 0,
             postCommitDeletions = totals.nonComposingDeletions + if (deletion && composing == false) 1 else 0)
     }
-    fun heat(label: String) { if (label in heat || heat.size < StatsLimits.MAX_KEYS) increment(heat, label) }
     fun commit(characters: Int, codeLength: Int, text: String?) {
         totals = totals.copy(characters = StatsLimits.sum(totals.characters, characters.toLong()),
             commits = StatsLimits.sum(totals.commits, 1), totalCodeLength = StatsLimits.sum(totals.totalCodeLength, codeLength.toLong()))
@@ -135,7 +133,7 @@ internal fun combineTotals(values: Iterable<StatsTotals>): StatsTotals {
 
 @Serializable
 internal data class StatsArchive(val format: String = "zhongzhou-input-statistics", val version: Int = 2,
-    val schemas: List<StatsSchema>, val buckets: List<StatsBucket>, val layouts: Map<String, StatsLayout> = emptyMap()) {
+    val schemas: List<StatsSchema>, val buckets: List<StatsBucket>) {
     fun validate() {
         require(format == "zhongzhou-input-statistics" && version in 1..2) { "Unsupported input statistics format" }
         require(schemas.size <= StatsLimits.MAX_SCHEMAS && schemas.map { it.id }.distinct().size == schemas.size)
@@ -159,30 +157,18 @@ internal data class StatsArchive(val format: String = "zhongzhou-input-statistic
             require(listOf(t.peakCpm, t.peakKps, t.peakCodeLength).all { it.isFinite() && it >= 0 })
             require(bucket.codeLengths.size <= StatsLimits.MAX_CODE_LENGTH + 1 && bucket.codeLengths.keys.all { it in 0..StatsLimits.MAX_CODE_LENGTH })
             require(bucket.wordLengths.size <= StatsLimits.MAX_COMMIT_UNITS && bucket.wordLengths.keys.all { it in 1..StatsLimits.MAX_COMMIT_UNITS })
-            require(bucket.heat.size <= StatsLimits.MAX_KEYS && bucket.heat.keys.all(StatsLimits::label))
             require(bucket.words.size <= StatsLimits.MAX_WORDS && bucket.words.keys.all { StatsText.characters(it) in 1..12 })
-            require((bucket.codeLengths.values + bucket.wordLengths.values + bucket.heat.values + bucket.words.values).all { it > 0 })
+            require((bucket.codeLengths.values + bucket.wordLengths.values + bucket.words.values).all { it > 0 })
             require(bucket.speedTail.size <= 10 && bucket.speedTail.all {
                 it.millis in 1000..31_622_400_000L && it.characters > 0 && it.keys >= 0 && it.codes >= 0
             })
         }
-        require(layouts.size <= StatsLimits.MAX_SCHEMAS && layouts.keys.all { it in ids })
-        layouts.values.forEach(::validateLayout)
     }
     companion object {
-        val json = Json { encodeDefaults = true }
+        val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
         fun decode(text: String): StatsArchive {
             require(text.toByteArray(Charsets.UTF_8).size <= StatsLimits.MAX_ARCHIVE_BYTES) { "Input statistics file exceeds 32 MiB" }
             return json.decodeFromString<StatsArchive>(text).also { it.validate() }
-        }
-        fun validateLayout(layout: StatsLayout) {
-            require(layout.rows.size <= 32 && layout.rows.sumOf { it.size } <= StatsLimits.MAX_KEYS)
-            require(layout.rows.flatten().all(StatsLimits::label))
-            require(layout.geometry.size <= StatsLimits.MAX_KEYS)
-            layout.geometry.forEach {
-                require(StatsLimits.label(it.label) && listOf(it.x, it.y, it.width, it.height).all { number -> number.isFinite() && number >= 0 && number <= 100_000 })
-                require(it.row in -1 until 32) { "Input statistics key row is out of range" }
-            }
         }
     }
 }

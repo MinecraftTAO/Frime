@@ -757,7 +757,7 @@ class ClipboardSearchDeviceTest {
         var key: KeyView? = null
         await("Missing real soft key $label") {
             key = windows().filterIsInstance<KeyView>().firstOrNull {
-                it.statisticsKeyLabel.equals(label, ignoreCase = true) && it.isShown && it.isEnabled
+                it.testKeyLabel.equals(label, ignoreCase = true) && it.isShown && it.isEnabled
             }; key != null
         }
         tap(checkNotNull(key))

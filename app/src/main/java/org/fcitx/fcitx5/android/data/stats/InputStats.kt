@@ -16,7 +16,6 @@ class InputStats internal constructor(private val context: Context, databaseName
     private sealed interface Command {
         data class KeyBatch(val entries: List<StatsKeySample>, val epoch: Long, val correctionRevision: Long) : Command
         data class Commit(val id: String, val name: String, val count: Int, val codeLength: Int, val words: String?, val wall: Long, val mono: Long, val epoch: Long, val composing: Boolean, val correctionRevision: Long) : Command
-        data class Heat(val id: String, val name: String, val label: String, val wall: Long, val epoch: Long) : Command
         data object EndSession : Command
         class Task(val epoch: Long, val run: suspend () -> Unit) : Command
     }
@@ -96,9 +95,9 @@ class InputStats internal constructor(private val context: Context, databaseName
                     if (received == null) continue
                     if (received.isClosed) break
                     val command = received.getOrThrow()
-                    val weight = when (command) { is Command.KeyBatch -> command.entries.size; is Command.Commit, is Command.Heat -> 1; else -> 0 }
+                    val weight = when (command) { is Command.KeyBatch -> command.entries.size; is Command.Commit -> 1; else -> 0 }
                     if (weight > 0) synchronized(enqueueLock) { pendingEvents -= weight }
-                    val epoch = when (command) { is Command.KeyBatch -> command.epoch; is Command.Commit -> command.epoch; is Command.Heat -> command.epoch; else -> null }
+                    val epoch = when (command) { is Command.KeyBatch -> command.epoch; is Command.Commit -> command.epoch; else -> null }
                     // The actor advances epochs at the same ordered barrier as clear/disable.
                     // Already accepted records before that barrier still belong to the old state.
                     if (epoch != null && epoch != appliedEpoch) continue
@@ -114,7 +113,6 @@ class InputStats internal constructor(private val context: Context, databaseName
                         when (command) {
                             is Command.KeyBatch -> command.entries.forEach(::key)
                             is Command.Commit -> commit(command)
-                            is Command.Heat -> bucket(command.id, command.name, command.wall).heat(command.label)
                             Command.EndSession -> { corrections.reset(); finishSession() }
                             is Command.Task -> {
                                 if (command.epoch != appliedEpoch) corrections.reset()
@@ -178,13 +176,6 @@ class InputStats internal constructor(private val context: Context, databaseName
         if (!valid(schemaId, schemaName, wallTimeMs) || monotonicTimeMs < 0) null
         else Command.Commit(schemaId, schemaName, 0, 0, null,
             wallTimeMs, monotonicTimeMs, expectedEpoch, composing, correctionRevision)
-    }
-
-    /** Heat counts actual soft-key presses; it is separate from admitted Rime DOWN events. */
-    fun recordHeat(schemaId: String, schemaName: String, label: String, sensitive: Boolean = false,
-        wallTimeMs: Long = System.currentTimeMillis(), expectedEpoch: Long = recordingEpoch): Boolean = record(sensitive, expectedEpoch) {
-        if (!valid(schemaId, schemaName, wallTimeMs) || !StatsLimits.label(label)) null
-        else Command.Heat(schemaId, schemaName, label, wallTimeMs, expectedEpoch)
     }
 
     fun endSession() {
@@ -259,8 +250,7 @@ class InputStats internal constructor(private val context: Context, databaseName
         val career = schemas.filter { schemaId == null || it.id == schemaId }.fold(0L) { total, it -> StatsLimits.sum(total, it.careerCharacters) }
         StatsSnapshot(range, schemaId, schemas, combineTotals(rows.map { it.totals }),
             rows.groupBy { it.day }.toSortedMap().map { (day, buckets) -> StatsDay(day, combineTotals(buckets.map { it.totals })) },
-            counts { it.codeLengths }, counts { it.wordLengths }, counts { it.heat }, counts { it.words }, career,
-            database.layouts().let { if (schemaId != null) it[schemaId] else if (it.size == 1) it.values.single() else null },
+            counts { it.codeLengths }, counts { it.wordLengths }, counts { it.words }, career,
             recordingEpoch = appliedEpoch,
             schemaDaily = rows.map { StatsSchemaDay(it.schemaId, it.day, it.totals) })
     }
@@ -277,19 +267,7 @@ class InputStats internal constructor(private val context: Context, databaseName
         database.save(rows, emptyList())
         buckets.clear(); dirty.clear(); windows.clear()
     }
-    suspend fun setLayout(schemaId: String, layout: StatsLayout, expectedEpoch: Long = recordingEpoch) = command {
-        requireAvailable()
-        if (!mutableSettings.value.enabled || expectedEpoch != appliedEpoch || expectedEpoch != recordingEpoch) return@command
-        require(StatsLimits.schema(schemaId))
-        StatsArchive.validateLayout(layout)
-        if (schemaId !in schemaCache) {
-            require(schemaCache.size < StatsLimits.MAX_SCHEMAS)
-            schemaCache[schemaId] = StatsSchema(schemaId, schemaId); schemaDirty = true
-        }
-        flush(); database.layout(schemaId, layout)
-    }
-
-    /** Privacy reset: all schemes, historical counters, layout labels, and the import backup. */
+    /** Privacy reset: all schemes, historical counters, and the import backup. */
     suspend fun clearAllData() = command(before = {
         accepting = false; acceptingWords = false; recordingEpoch++; enabledRevision++; wordsRevision++
     }) {
@@ -318,7 +296,7 @@ class InputStats internal constructor(private val context: Context, databaseName
         schemaDirty = false
     }
     private fun archiveText(): String = StatsArchive.json.encodeToString(
-        StatsArchive(schemas = database.schemas(), buckets = database.buckets(StatsRange.all(), null), layouts = database.layouts())
+        StatsArchive(schemas = database.schemas(), buckets = database.buckets(StatsRange.all(), null))
     ).also { require(it.toByteArray(Charsets.UTF_8).size <= StatsLimits.MAX_ARCHIVE_BYTES) { "Input statistics export exceeds 32 MiB" } }
 
     private suspend fun <T> command(before: () -> Unit = {}, action: suspend () -> T): T {

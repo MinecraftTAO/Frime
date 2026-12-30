@@ -164,9 +164,6 @@ abstract class BaseKeyboard(
         super.dispatchDraw(canvas)
         strokeGestureInput?.draw(canvas)
     }
-    private val statisticsKeys = WeakHashMap<KeyView, Unit>()
-    private var statisticsLayout: org.fcitx.fcitx5.android.data.stats.StatsLayout? = null
-    private var statisticsCapturePosted = false
 
     private data class MacroContext(
         val execution: MacroInputController.Execution,
@@ -186,7 +183,6 @@ abstract class BaseKeyboard(
         observedStickyModifierController?.removeListener(stickyModifierChangeListener)
         observedStickyModifierController = null
         previewMacroInput.cancelAll()
-        statisticsLayout = null
         super.onDetachedFromWindow()
     }
 
@@ -245,43 +241,11 @@ abstract class BaseKeyboard(
                 hints.map { it.fittingHintSizePx() }.filter { it > 0f }.minOrNull()
             } else null
             hints.forEach { it.sharedHintSizePx = size }
-            captureStatisticsLayout()
         }
     }
 
     override fun draw(canvas: android.graphics.Canvas) {
         P4ViewTiming.spanLazy("view.keyboard.draw", { javaClass.simpleName }, { P4ViewTiming.viewId(this) }) { super.draw(canvas) }
-    }
-
-    private fun captureStatisticsLayout() {
-        val service = getService()
-        if (!isAttachedToWindow || service?.isStatisticsRecordingEnabled() != true) {
-            statisticsLayout = null
-            return
-        }
-        runCatching {
-            // Row containers give every keycap an explicit row number, so side bar keys that are
-            // a pixel off from the main rows no longer become separate heatmap rows.
-            val rows = if (::keyRows.isInitialized) keyRows else emptyList()
-            KeyboardStatisticsLayout.capture(this, statisticsKeys.keys, rows)
-        }
-            .onSuccess { if (it != statisticsLayout) statisticsLayout = it }
-            .onFailure { Timber.w(it, "Unable to capture statistics keyboard geometry") }
-    }
-
-    private fun recordStatisticsPress(key: KeyView) {
-        val label = key.statisticsKeyLabel ?: return
-        val service = getService() ?: return
-        if (!service.isStatisticsRecordingEnabled()) return
-        // Recording may have been enabled since the last layout. Capture after this event;
-        // the first press still contributes a count without walking the view hierarchy.
-        if (statisticsLayout == null && !statisticsCapturePosted) {
-            statisticsCapturePosted = true
-            post { statisticsCapturePosted = false; captureStatisticsLayout() }
-        }
-        runCatching {
-            service.recordStatisticsHeat(label, statisticsLayout ?: org.fcitx.fcitx5.android.data.stats.StatsLayout())
-        }.onFailure { Timber.w(it, "Unable to record statistics key press") }
     }
 
     /**
@@ -1546,7 +1510,6 @@ abstract class BaseKeyboard(
         keyView.cancelGestures()
         onPopupAction(PopupAction.DismissAction(keyView.id))
         removeSpaceKeyEntry(keyView)
-        statisticsKeys.remove(keyView)
         stickyModifierViews.remove(keyView)
         gestureBaselines.remove(keyView)
         composeAwareKeys.removeAll { it.keyView === keyView }
@@ -2447,10 +2410,12 @@ abstract class BaseKeyboard(
             )
         }.apply {
             hasExplicitIconSlot = activeDef.iconSlotOverride != null
-            statisticsKeyLabel = KeyboardStatisticsLayout.label(def)
-            if (statisticsKeyLabel != null) {
-                statisticsKeys[this] = Unit
-                onStatisticsPress = ::recordStatisticsPress
+            // Stable selectors for device tests, independent of the displayed keycap.
+            testKeyLabel = when (def) {
+                is AlphabetKey -> def.character.lowercase(java.util.Locale.ROOT)
+                is SpaceKey, is MiniSpaceKey -> "Space"
+                is BackspaceKey -> "Backspace"
+                else -> null
             }
             setTextScale(currentTextScale)
             soundEffect = when (def) {
