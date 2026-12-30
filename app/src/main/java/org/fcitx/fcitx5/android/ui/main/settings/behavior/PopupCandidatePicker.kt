@@ -42,7 +42,7 @@ internal class PopupCandidatePicker(private val activity: PopupEditorActivity) {
                 when (choices[index]) {
                     R.string.popup_text -> editText("", "", save)
                     R.string.popup_app -> {
-                        val actions = ButtonAction.allActions.distinctBy { it.id }
+                        val actions = ButtonAction.allActions
                         val labels = actions.map { activity.getString(it.defaultLabelRes) }
                         MaterialAlertDialogBuilder(activity).setTitle(R.string.popup_app)
                             .setItems(labels.toTypedArray()) { _, which -> save(app(actions[which].id)) }.show()

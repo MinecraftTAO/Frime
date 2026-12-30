@@ -4,6 +4,7 @@
  */
 package org.fcitx.fcitx5.android.ui.main.settings.behavior
 
+import org.fcitx.fcitx5.android.input.action.ButtonRegistry
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -160,8 +161,8 @@ class ButtonsCustomizerActivity : SettingsUiActivity() {
     private val configJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
 
     // System button configs (not part of the drag-and-drop list)
-    private var toolbarToggleConfig: ConfigurableButton = ConfigurableButton("toolbar_toggle")
-    private var hideKeyboardConfig: ConfigurableButton = ConfigurableButton("hide_keyboard")
+    private var toolbarToggleConfig: ConfigurableButton = ConfigurableButton(ButtonRegistry.toggle.id)
+    private var hideKeyboardConfig: ConfigurableButton = ConfigurableButton(ButtonRegistry.hide.id)
 
     // Combined list: Section headers + buttons
     private val items = mutableListOf<ListItem>()
@@ -179,14 +180,13 @@ class ButtonsCustomizerActivity : SettingsUiActivity() {
     // Share the runtime catalog so new actions appear in both settings add controls.
     // input_method_options remains fixed at the end of Status Area.
     private val availableButtons = ButtonAction.allConfigurableActions
-        .filterNot { it.id == "input_method_options" }
         .map { ButtonDefinition(it.id, it.defaultIcon, it.defaultLabelRes) }
 
     /**
      * Set of built-in button IDs that cannot be deleted or have custom labels.
      * These are the core buttons that are always available in the app.
      */
-    private val builtInButtonIds = (availableButtons.map { it.id } + listOf("toolbar_toggle", "hide_keyboard")).toSet()
+    private val builtInButtonIds = (availableButtons.map { it.id } + ButtonRegistry.system.keys).toSet()
 
     data class ButtonDefinition(
         val id: String,
@@ -421,11 +421,9 @@ class ButtonsCustomizerActivity : SettingsUiActivity() {
         refreshDraft()
     }
 
-    private fun displayName(button: ConfigurableButton): String = button.label ?: when (button.id) {
-        "toolbar_toggle" -> getString(R.string.status_area)
-        "hide_keyboard" -> getString(R.string.hide_keyboard)
-        else -> ButtonAction.fromId(button.id)?.let { getString(it.defaultLabelRes) } ?: button.id
-    }
+    private fun displayName(button: ConfigurableButton): String = button.label
+        ?: ButtonRegistry.system[button.id]?.let { getString(it.label) }
+        ?: ButtonAction.fromId(button.id)?.let { getString(it.defaultLabelRes) } ?: button.id
 
     private fun openActions(item: ListItem.ButtonItem, position: Int) {
         val button = item.button
@@ -902,7 +900,7 @@ class ButtonsCustomizerActivity : SettingsUiActivity() {
         // 语言切换按钮的 ASCII mode 图标：中文态用上面那套，这里单独配一个。
         // 留空时 ASCII mode 沿用中文态的图标，只配了一个图标的用户切换后也不会掉回内置图标。
         var asciiIconPath = button.iconAscii
-        if (button.id == LANGUAGE_SWITCH_ID) {
+        if (ButtonAction.fromId(button.id)?.iconSlotAlt != null) {
             dialogView.addView(TextView(this).apply {
                 text = getString(R.string.edit_button_icon_ascii)
                 textSize = 12f
@@ -1014,12 +1012,12 @@ class ButtonsCustomizerActivity : SettingsUiActivity() {
 
                 val newId = idInput?.text?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: button.id
                 // Validate ID
-                val reservedIds = setOf("more", "input_method_options")
+                val reservedIds = ButtonRegistry.fixedIds
                 if (newId.isEmpty()) {
                     Toast.makeText(this@ButtonsCustomizerActivity, R.string.edit_button_id_empty, Toast.LENGTH_SHORT).show()
                     return@setPositiveButton
                 }
-                if (newId in reservedIds) {
+                if (newId != button.id && newId in reservedIds) {
                     Toast.makeText(this@ButtonsCustomizerActivity, R.string.edit_button_id_reserved, Toast.LENGTH_SHORT).show()
                     return@setPositiveButton
                 }
@@ -1054,9 +1052,9 @@ class ButtonsCustomizerActivity : SettingsUiActivity() {
         return ButtonsLayoutConfig(
             kawaiiBarButtons = buttonItems.filter { it.section == Section.KawaiiBar }.map { it.button },
             statusAreaButtons = buttonItems.filter { it.section == Section.StatusArea }.map { it.button },
-            toolbarToggleButton = systemItems.find { it.button.id == "toolbar_toggle" }?.button
+            toolbarToggleButton = systemItems.find { it.button.id == ButtonRegistry.toggle.id }?.button
                 ?: toolbarToggleConfig,
-            hideKeyboardButton = systemItems.find { it.button.id == "hide_keyboard" }?.button
+            hideKeyboardButton = systemItems.find { it.button.id == ButtonRegistry.hide.id }?.button
                 ?: hideKeyboardConfig,
             kawaiiBarPosition = buttonPosition
         )
@@ -1093,8 +1091,8 @@ class ButtonsCustomizerActivity : SettingsUiActivity() {
         // Extract system button configs from items
         val systemItems = items.filterIsInstance<ListItem.ButtonItem>()
             .filter { it.section == Section.SystemBar }
-        toolbarToggleConfig = systemItems.find { it.button.id == "toolbar_toggle" }?.button ?: toolbarToggleConfig
-        hideKeyboardConfig = systemItems.find { it.button.id == "hide_keyboard" }?.button ?: hideKeyboardConfig
+        toolbarToggleConfig = systemItems.find { it.button.id == ButtonRegistry.toggle.id }?.button ?: toolbarToggleConfig
+        hideKeyboardConfig = systemItems.find { it.button.id == ButtonRegistry.hide.id }?.button ?: hideKeyboardConfig
 
         // Extract buttons for each section
         val kawaiiBarButtons = items.filterIsInstance<ListItem.ButtonItem>()
@@ -1319,17 +1317,9 @@ class ButtonsCustomizerActivity : SettingsUiActivity() {
                         b.icon != null && b.icon.startsWith("file:") -> 0
                         b.icon != null -> {
                             val resId = resources.getIdentifier(b.icon, "drawable", packageName)
-                            if (resId != 0) resId else (buttonDef?.iconRes ?: ButtonAction.fromId(b.id)?.defaultIcon ?: when (b.id) {
-                                "toolbar_toggle" -> R.drawable.ic_baseline_more_horiz_24
-                                "hide_keyboard" -> R.drawable.ic_baseline_arrow_drop_down_24
-                                else -> 0
-                            })
+                            if (resId != 0) resId else (buttonDef?.iconRes ?: ButtonAction.fromId(b.id)?.defaultIcon ?: ButtonRegistry.system[b.id]?.icon ?: 0)
                         }
-                        else -> (buttonDef?.iconRes ?: ButtonAction.fromId(b.id)?.defaultIcon ?: when (b.id) {
-                            "toolbar_toggle" -> R.drawable.ic_baseline_more_horiz_24
-                            "hide_keyboard" -> R.drawable.ic_baseline_arrow_drop_down_24
-                            else -> 0
-                        })
+                        else -> (buttonDef?.iconRes ?: ButtonAction.fromId(b.id)?.defaultIcon ?: ButtonRegistry.system[b.id]?.icon ?: 0)
                     }
                     val drawable = if (b.icon != null && b.icon.startsWith("file:")) {
                         ButtonIconFile.loadDrawable(b.icon)
@@ -1517,6 +1507,3 @@ private const val STATE_DRAFT_CONFIG = "draft_buttons_config"
 private const val STATE_PENDING_MACRO_BUTTON_ID = "pending_macro_button_id"
 private const val STATE_PENDING_ICON_BUTTON_ID = "pending_icon_button_id"
 private const val STATE_PENDING_ICON_ASCII_BUTTON_ID = "pending_icon_ascii_button_id"
-
-/** 语言切换按钮的 id：只有它的第二个状态（ASCII mode）有独立图标。 */
-private const val LANGUAGE_SWITCH_ID = "language_switch"

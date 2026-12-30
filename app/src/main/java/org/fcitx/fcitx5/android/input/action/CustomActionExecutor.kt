@@ -73,10 +73,6 @@ private val EDIT_ACTION_MAP = mapOf(
     "redo" to android.R.id.redo,
 )
 
-private val ROUTE_MAP = mapOf(
-    "addon_list" to SettingsRoute.AddonList
-)
-
 private fun isDirectBootMode(): Boolean =
     runCatching { FcitxApplication.getInstance().isDirectBootMode }.getOrDefault(false)
 
@@ -148,28 +144,24 @@ fun executeMacroSteps(steps: List<MacroStep>, service: FcitxInputMethodService, 
                 } else if (ButtonAction.fromId(step.id) != null || step.id.startsWith(org.fcitx.fcitx5.android.input.popup.FOLDER_PREFIX)) {
                     service.inputView?.executeButtonAction(step.id)
                 } else {
-                    val isCredentialAction = ROUTE_MAP.containsKey(step.id) ||
-                        step.id == "edit_buttons" ||
-                        step.id == "split_keyboard_calibration" ||
-                        step.id == "web_editor_bridge"
-                    if (isCredentialAction && isDirectBootMode()) {
+                    val route = MacroRoute.fromId(step.id)
+                    if (route != null && isDirectBootMode()) {
                         (context ?: service).let {
                             Toast.makeText(it, R.string.direct_boot_action_unavailable, Toast.LENGTH_SHORT).show()
                         }
                         continue
                     }
-                    val route = ROUTE_MAP[step.id]
-                    if (route != null && context != null) {
-                        AppUtil.launchMainToRoute(context, route)
-                    } else if (step.id == "edit_buttons" && context != null) {
+                    if (route == MacroRoute.Addons && context != null) {
+                        AppUtil.launchMainToRoute(context, SettingsRoute.AddonList)
+                    } else if (route == MacroRoute.Buttons && context != null) {
                         context.startActivity(Intent(context, org.fcitx.fcitx5.android.ui.main.settings.behavior.ButtonsCustomizerActivity::class.java).apply {
                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         })
-                    } else if (step.id == "split_keyboard_calibration" && context != null) {
+                    } else if (route == MacroRoute.Calibration && context != null) {
                         context.startActivity(Intent(context, SplitKeyboardCalibrationActivity::class.java).apply {
                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         })
-                    } else if (step.id == "web_editor_bridge" && context != null) {
+                    } else if (route == MacroRoute.WebEditor && context != null) {
                         try {
                             val session = ImeWebEditorBridgeServer.start()
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(session.editorUrl)).apply {

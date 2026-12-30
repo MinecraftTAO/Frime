@@ -61,7 +61,10 @@ import org.fcitx.fcitx5.android.input.bar.KawaiiBarStateMachine.TransitionEvent.
 import org.fcitx.fcitx5.android.input.bar.KawaiiBarStateMachine.TransitionEvent.ExtendedWindowAttached
 import org.fcitx.fcitx5.android.input.bar.KawaiiBarStateMachine.TransitionEvent.PreeditUpdated
 import org.fcitx.fcitx5.android.input.action.ButtonAction
-import org.fcitx.fcitx5.android.input.action.JsAppButtonAction
+import org.fcitx.fcitx5.android.input.action.ButtonRegistry
+import org.fcitx.fcitx5.android.input.action.VoiceInputAction
+import org.fcitx.fcitx5.android.input.action.AiAssistantAction
+import org.fcitx.fcitx5.android.input.action.FloatingToggleAction
 import org.fcitx.fcitx5.android.input.action.JsServiceModeButtonAction
 import org.fcitx.fcitx5.android.input.action.TextProcessingAction
 import org.fcitx.fcitx5.android.input.voice.js.JsTextProcessing
@@ -472,7 +475,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
     }
 
     internal fun onVoiceInputButtonAction() {
-        switchToVoiceInputCallback.onClick(idleUi.buttonsUi.getButton("voice_input"))
+        switchToVoiceInputCallback.onClick(idleUi.buttonsUi.getButton(VoiceInputAction.id))
     }
 
     internal fun onVoiceInputButtonLongPress() {
@@ -514,8 +517,8 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      */
     private var asciiMode = false
     private var currentButtonsConfig: List<ConfigurableButton> = emptyList()
-    private var currentToolbarToggleConfig: ConfigurableButton = ConfigurableButton("toolbar_toggle")
-    private var currentHideKeyboardConfig: ConfigurableButton = ConfigurableButton("hide_keyboard")
+    private var currentToolbarToggleConfig: ConfigurableButton = ConfigurableButton(ButtonRegistry.toggle.id)
+    private var currentHideKeyboardConfig: ConfigurableButton = ConfigurableButton(ButtonRegistry.hide.id)
 
     private val idleUi: IdleUi
         get() {
@@ -595,97 +598,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                 ui.hideVoiceStatus()
             }
         }
-        ui.buttonsUi.apply {
-            // Setup click listeners using ButtonAction
-            ButtonAction.allConfigurableActions.forEach { action ->
-                setOnClickListener(action.id, defaultActionClickListener(action))
-            }
-
-            setOnLongClickListener("ai_assistant") {
-                org.fcitx.fcitx5.android.input.voice.js.JsApps.configure(service)
-                true
-            }
-            setOnLongClickListener("js_tools") {
-                restoreVirtualKeyboardMode()
-                ButtonAction.fromId("js_tools")?.onLongPress(
-                    context = context,
-                    service = service,
-                    fcitx = fcitx,
-                    windowManager = windowManager,
-                    view = it
-                )
-                true
-            }
-            setOnLongClickListener("voice_input") {
-                restoreVirtualKeyboardMode()
-                ButtonAction.fromId("voice_input")?.onLongPress(
-                    context = context,
-                    service = service,
-                    fcitx = fcitx,
-                    windowManager = windowManager,
-                    view = it
-                )
-                true
-            }
-
-            setOnLongClickListener("theme_toggle") {
-                restoreVirtualKeyboardMode()
-                ButtonAction.fromId("theme_toggle")?.onLongPress(
-                    context = context,
-                    service = service,
-                    fcitx = fcitx,
-                    windowManager = windowManager,
-                    view = ui.buttonsUi.root
-                )
-                true
-            }
-
-            setOnClickListener("floating_toggle") {
-                restoreVirtualKeyboardMode()
-                val action = ButtonAction.fromId("floating_toggle")
-                if (onFloatingToggleListener != null) {
-                    onFloatingToggleListener?.invoke()
-                    updateButtonsState()
-                } else {
-                    action?.execute(
-                        context = context,
-                        service = service,
-                        fcitx = fcitx,
-                        windowManager = windowManager,
-                        view = null,
-                        onActionComplete = { updateButtonsState() }
-                    )
-                }
-            }
-
-            setOnLongClickListener("floating_toggle") {
-                restoreVirtualKeyboardMode()
-                ButtonAction.fromId("floating_toggle")?.onLongPress(
-                    context = context,
-                    service = service,
-                    fcitx = fcitx,
-                    windowManager = windowManager,
-                    view = ui.buttonsUi.root
-                )
-                true
-            }
-
-            // Keep language switch long-press behavior aligned with keyboard globe key.
-            setOnLongClickListener("language_switch") {
-                restoreVirtualKeyboardMode()
-                ButtonAction.fromId("language_switch")?.onLongPress(
-                    context = context,
-                    service = service,
-                    fcitx = fcitx,
-                    windowManager = windowManager,
-                    view = ui.buttonsUi.root
-                )
-                true
-            }
-
-            // Setup click listeners for custom action buttons
-            setupCustomActionListeners(ui)
-        }
+        setupCustomActionListeners(ui)
         ui.clipboardUi.suggestionView.apply {
             setOnClickListener {
                 val suggestedEntry = clipboardSuggestionEntry
@@ -791,10 +704,10 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
     private fun cleanupOrphanedIconFiles(
         oldKawaiiButtons: List<ConfigurableButton>,
         newKawaiiButtons: List<ConfigurableButton>,
-        oldToolbarToggle: ConfigurableButton = ConfigurableButton("toolbar_toggle"),
-        newToolbarToggle: ConfigurableButton = ConfigurableButton("toolbar_toggle"),
-        oldHideKeyboard: ConfigurableButton = ConfigurableButton("hide_keyboard"),
-        newHideKeyboard: ConfigurableButton = ConfigurableButton("hide_keyboard")
+        oldToolbarToggle: ConfigurableButton = ConfigurableButton(ButtonRegistry.toggle.id),
+        newToolbarToggle: ConfigurableButton = ConfigurableButton(ButtonRegistry.toggle.id),
+        oldHideKeyboard: ConfigurableButton = ConfigurableButton(ButtonRegistry.hide.id),
+        newHideKeyboard: ConfigurableButton = ConfigurableButton(ButtonRegistry.hide.id)
     ) {
         if (runCatching { FcitxApplication.getInstance().isDirectBootMode }.getOrDefault(false)) return
         val oldIcons = extractIconFileNames(oldKawaiiButtons) +
@@ -826,6 +739,11 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      */
     private fun defaultActionClickListener(action: ButtonAction) = View.OnClickListener {
         service.restoreVirtualKeyboardForKawaiiBarAction()
+        if (action == FloatingToggleAction && onFloatingToggleListener != null) {
+            onFloatingToggleListener?.invoke()
+            updateButtonsState()
+            return@OnClickListener
+        }
         action.execute(
             context = context,
             service = service,
@@ -833,11 +751,8 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
             windowManager = windowManager,
             view = null,
             onActionComplete = {
-                // Refresh UI state after action completion
-                when (action.id) {
-                    "floating_toggle" -> evalIdleUiState()
-                    "one_handed_keyboard", "theme_toggle", "split_keyboard" -> updateButtonsState()
-                }
+                if (action == FloatingToggleAction) evalIdleUiState()
+                updateButtonsState()
             }
         )
     }
@@ -873,30 +788,25 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                 }
                 return@forEach
             }
+            val action = ButtonAction.fromId(button.id)
             val steps = button.macroSteps?.takeIf { it.isNotEmpty() }
-            if (steps != null) {
-                ui.buttonsUi.setOnClickListener(button.id) {
+            val click = if (steps != null) View.OnClickListener {
+                restoreVirtualKeyboardMode()
+                executeMacroSteps(steps, service, context)
+            } else action?.let(::defaultActionClickListener)
+            ui.buttonsUi.setOnClickListener(button.id, click)
+
+            val longClick = if (action?.hasLongPress == true) View.OnLongClickListener { view ->
+                if (action == AiAssistantAction) {
+                    // This window needs the IME service context, without switching keyboards.
+                    org.fcitx.fcitx5.android.input.voice.js.JsApps.configure(service)
+                } else {
                     restoreVirtualKeyboardMode()
-                    executeMacroSteps(steps, service, context)
+                    action.onLongPress(context, service, fcitx, windowManager, view)
                 }
-            } else {
-                // Restore the built-in behavior, or clear the listener entirely for an id with
-                // no known action (a leftover custom_N button whose macro was deleted).
-                val action = ButtonAction.fromId(button.id)
-                ui.buttonsUi.setOnClickListener(
-                    button.id,
-                    action?.let { defaultActionClickListener(it) }
-                )
-                // Static long-press actions are installed above. Dynamic JS App IDs are only
-                // known after reading the saved layout, so bind them while iterating that layout.
-                if ((action is JsAppButtonAction || action is JsServiceModeButtonAction || action == TextProcessingAction) && action.hasLongPress) {
-                    ui.buttonsUi.setOnLongClickListener(button.id) { view ->
-                        restoreVirtualKeyboardMode()
-                        action.onLongPress(context, service, fcitx, windowManager, view)
-                        true
-                    }
-                }
-            }
+                true
+            } else null
+            ui.buttonsUi.setOnLongClickListener(button.id, longClick)
         }
     }
 
@@ -1360,7 +1270,6 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
             if (action is JsServiceModeButtonAction || action == TextProcessingAction) {
                 ui.buttonsUi.getButton(config.id)?.apply {
                     val active = action.isActive(service)
-                    setActive(active)
                     contentDescription = if (active && !config.isFolder) JsTextProcessing.statusLabel(service)
                         else config.label ?: context.getString(action.defaultLabelRes)
                 }

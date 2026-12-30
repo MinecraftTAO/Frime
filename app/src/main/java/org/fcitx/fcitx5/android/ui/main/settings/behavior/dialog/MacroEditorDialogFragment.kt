@@ -4,6 +4,7 @@
  */
 package org.fcitx.fcitx5.android.ui.main.settings.behavior.dialog
 
+import org.fcitx.fcitx5.android.input.action.ButtonRegistry
 import org.fcitx.fcitx5.android.ui.common.MaterialSpinner
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -45,7 +46,6 @@ import com.google.android.material.shape.MaterialShapeDrawable
 import com.google.android.material.shape.ShapeAppearanceModel
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorUi
 import org.fcitx.fcitx5.android.R
-import org.fcitx.fcitx5.android.input.action.ButtonAction
 import org.fcitx.fcitx5.android.input.keyboard.KeyAction
 import org.fcitx.fcitx5.android.input.keyboard.KeyRef
 import org.fcitx.fcitx5.android.input.keyboard.MacroStep
@@ -268,60 +268,7 @@ class MacroEditorDialogFragment : DialogFragment() {
         val STEP_TYPES = arrayOf("tap", "shortcut", "edit", "app", "layer", "down", "up", "text")
         val KEY_TYPES = arrayOf("fcitx", "android")
 
-        /**
-         * App actions offered by the "app" step picker, in display order.
-         *
-         * Single source of truth: the picker derives each row's label from its id through
-         * getAppActionLabel instead of keeping a second array of labels. The two arrays this
-         * replaces had drifted apart when actions were removed (ids deleted, labels kept), so
-         * every row past the removal point selected the wrong id and the trailing rows had no id at all.
-         *
-         * Every id here must be executable by `CustomActionExecutor`: a [ButtonAction] id, a
-         * `ROUTE_MAP` entry, or one of its explicit special cases.
-         */
-        val APP_ACTION_IDS = arrayOf(
-            "theme",
-            "theme_toggle",
-            "random_theme",
-            "icon_theme",
-            "virtual_keyboard",
-            "more",
-            "browse_user_data_dir",
-            "clipboard",
-            "voice_input",
-            "ai_assistant",
-            "text_processing",
-            "js_tools",
-            "cursor_move",
-            "floating_toggle",
-            "split_keyboard",
-            "language_switch",
-            "switch_input_method",
-            "rime_schema_menu",
-            "reload_config",
-            "one_handed_keyboard",
-            "input_method_options",
-            "undo",
-            "redo",
-            "settings_global_options",
-            "settings_candidates_window",
-            "settings_clipboard",
-            "settings_symbol",
-            "settings_input_stats",
-            "settings_js_plugins",
-            "settings_scheme_updates",
-            "settings_data_backup",
-            "settings_advanced",
-            "settings_developer",
-            "settings_about",
-            "settings_license",
-            "edit_text_keyboard_layout",
-            "text_keyboard_layout_file_select",
-            "text_keyboard_layout_profiles",
-            "edit_buttons",
-            "split_keyboard_calibration",
-            "web_editor_bridge"
-        )
+        val APP_ACTION_IDS = ButtonRegistry.macroIds.toTypedArray()
 
         /**
          * Check if it's a modifier key
@@ -1515,7 +1462,7 @@ class MacroEditorDialogFragment : DialogFragment() {
         }
 
         private fun getAppActionLabel(actionId: String): String {
-            if (actionId == JsToolsAction.id) return getString(R.string.js_tools)
+            ButtonRegistry.macroLabel(actionId)?.let { return getString(it) }
             JsAppButtonBinding.decode(actionId)?.let { target ->
                 val app = JsVoiceProviders.specOf(target.pluginId)?.apps?.find { it.id == target.appId }
                 return "${app?.label ?: target.appId} · ${target.pluginId}/${target.appId}"
@@ -1523,44 +1470,12 @@ class MacroEditorDialogFragment : DialogFragment() {
             JsServiceModeBinding.decode(actionId)?.let { target ->
                 return getString(R.string.js_text_service) + " · " + target.modeId + " · " + target.pluginId
             }
+            // Labels for retired actions still present in saved macros.
             return when (actionId) {
-                "theme" -> getString(R.string.theme)
-                "icon_theme" -> getString(R.string.icon_theme)
-                "virtual_keyboard" -> getString(R.string.virtual_keyboard)
-                "more" -> getString(R.string.macro_editor_app_action_more)
-                "browse_user_data_dir" -> getString(R.string.browse_user_data_dir)
-                "clipboard" -> getString(R.string.clipboard)
-                "cursor_move" -> getString(R.string.text_editing)
-                "floating_toggle" -> getString(R.string.floating_keyboard)
-                "language_switch" -> getString(R.string.language_switch)
-                "switch_input_method" -> getString(R.string.switch_input_method)
-                "rime_schema_menu" -> getString(R.string.rime_schema_menu)
-                "reload_config" -> getString(R.string.reload_config)
-                "one_handed_keyboard" -> getString(R.string.one_handed_keyboard)
-                "input_method_options" -> getString(R.string.input_method_options)
-                "undo" -> getString(R.string.undo)
-                "redo" -> getString(R.string.redo)
-                "settings_global_options" -> getString(R.string.rime_settings)
-                // no longer offered by the picker, but older macros may still carry it
-                "settings_input_methods" -> getString(R.string.rime_settings)
-                "settings_candidates_window" -> getString(R.string.candidates_window)
-                "settings_clipboard" -> getString(R.string.clipboard)
-                "settings_symbol" -> getString(R.string.emoji_and_symbols)
-                "settings_input_stats" -> getString(R.string.stats_title)
-                "settings_advanced" -> getString(R.string.advanced)
-                "settings_developer" -> getString(R.string.developer)
-                "settings_about" -> getString(R.string.about)
-                "settings_license" -> getString(R.string.license)
-                "edit_text_keyboard_layout" -> getString(R.string.edit_text_keyboard_layout)
-                "text_keyboard_layout_file_select" -> getString(R.string.text_keyboard_layout_file_select_title)
-                "addon_list" -> getString(R.string.rime_settings)
                 "table_input_methods" -> getString(R.string.macro_editor_table_input_methods)
                 "pinyin_custom_phrase" -> getString(R.string.macro_editor_pinyin_custom_phrase)
                 "pinyin_dict" -> getString(R.string.macro_editor_pinyin_dict)
-                "edit_buttons" -> getString(R.string.edit_buttons)
-                "split_keyboard_calibration" -> getString(R.string.split_keyboard_calibration_title)
-                "web_editor_bridge" -> getString(R.string.web_editor_bridge_title)
-                else -> ButtonAction.fromId(actionId)?.let { getString(it.defaultLabelRes) } ?: actionId
+                else -> actionId
             }
         }
 

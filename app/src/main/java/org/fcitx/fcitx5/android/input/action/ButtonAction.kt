@@ -114,6 +114,9 @@ sealed class ButtonAction {
      */
     open val hasLongPress: Boolean = false
 
+    /** Status area must not replace this action's window with the keyboard after execution. */
+    open val opensOwnWindow: Boolean = false
+
     /**
      * Long press action for this button, if different from short press.
      * @param context Android context
@@ -141,98 +144,12 @@ sealed class ButtonAction {
         fun fromId(id: String): ButtonAction? =
             JsAppButtonBinding.decode(id)?.let { JsAppButtonAction(it.pluginId, it.appId) }
                 ?: JsServiceModeBinding.decode(id)?.let(::JsServiceModeButtonAction)
-                ?: allActions.find { it.id == id }
+                ?: ButtonRegistry.byId[id]?.action
 
-        /**
-         * All available button actions.
-         */
-        val allActions by lazy {
-            listOf(
-                UndoAction,
-                RedoAction,
-                CursorMoveAction,
-                FloatingToggleAction,
-                SplitKeyboardAction,
-                ClipboardAction,
-                VoiceInputAction,
-                AiAssistantAction,
-                TextProcessingAction,
-                JsToolsAction,
-                ThemeToggleAction,
-                RandomThemeAction,
-                LanguageSwitchAction,
-                ThemeAction,
-                IconThemeAction,
-                InputMethodOptionsAction,
-                ReloadConfigAction,
-                VirtualKeyboardAction,
-                OneHandedKeyboardAction,
-                BrowseUserDataDirAction,
-                SettingsGlobalOptionsAction,
-                SettingsInputMethodsAction,
-                SettingsCandidatesWindowAction,
-                SettingsClipboardSettingsAction,
-                SettingsSymbolSettingsAction,
-                SettingsInputStatsAction,
-                SettingsJsPluginsAction,
-                SettingsSchemeUpdatesAction,
-                SettingsDataBackupAction,
-                SettingsAdvancedAction,
-                SettingsDeveloperAction,
-                SettingsAboutAction,
-                SettingsLicenseAction,
-                EditTextKeyboardLayoutAction,
-                TextKeyboardLayoutFileSelectAction,
-                TextKeyboardLayoutProfilesAction,
-                SwitchInputMethodAction,
-                RimeSchemaMenuAction,
-                MoreAction
-            )
-        }
-
-        /**
-         * Button actions available for Kawaii Bar.
-         */
-        val kawaiiBarActions by lazy {
-            listOf(
-                UndoAction,
-                RedoAction,
-                CursorMoveAction,
-                FloatingToggleAction,
-                SplitKeyboardAction,
-                ClipboardAction,
-                VoiceInputAction,
-                AiAssistantAction,
-                TextProcessingAction,
-                JsToolsAction,
-                ThemeToggleAction,
-                RandomThemeAction
-            )
-        }
-
-        /**
-         * Button actions available for Status Area.
-         */
-        val statusAreaActions by lazy {
-            listOf(
-                LanguageSwitchAction,
-                ThemeAction,
-                RandomThemeAction,
-                IconThemeAction,
-                InputMethodOptionsAction,
-                ReloadConfigAction,
-                VirtualKeyboardAction,
-                OneHandedKeyboardAction,
-                TextProcessingAction
-            )
-        }
-
-        /**
-         * All actions that can be added to either section.
-         */
-        val allConfigurableActions by lazy {
-            (kawaiiBarActions + statusAreaActions).distinctBy { it.id }
-        }
+        val allActions by lazy { ButtonRegistry.entries.map { it.action } }
+        val kawaiiBarActions by lazy { ButtonRegistry.toolbar }
+        val statusAreaActions by lazy { ButtonRegistry.status }
+        val allConfigurableActions by lazy { ButtonRegistry.configurable }
     }
 }
 
@@ -275,6 +192,7 @@ data object RedoAction : ButtonAction() {
 }
 
 data object CursorMoveAction : ButtonAction() {
+    override val opensOwnWindow = true
     override val id = "cursor_move"
     override val defaultIcon = R.drawable.ic_cursor_move
     override val defaultLabelRes = R.string.text_editing
@@ -365,6 +283,7 @@ data object SplitKeyboardAction : ButtonAction() {
 }
 
 data object ClipboardAction : ButtonAction() {
+    override val opensOwnWindow = true
     override val id = "clipboard"
     override val defaultIcon = R.drawable.ic_clipboard
     override val defaultLabelRes = R.string.clipboard
@@ -1050,16 +969,10 @@ internal data class JsAppButtonAction(
     val appId: String,
 ) : ButtonAction() {
     override val id = requireNotNull(JsAppButtonBinding.encode(pluginId, appId))
-    override val defaultIcon = JsAppButtonBinding.Target(pluginId, appId).icon
+    private val target = JsAppButtonBinding.Target(pluginId, appId)
+    override val defaultIcon = target.icon
     override val defaultLabelRes = R.string.js_tools
-    override val iconSlot = when (pluginId to appId) {
-        "js:youdao-free-translate" to "youdao_translate" -> "toolbar.js_app.youdao_translate"
-        "js:bilibili-translate" to "bilibili_translate" -> "toolbar.js_app.bilibili_translate"
-        "js:zdic-foxy" to "zdic_lookup" -> "toolbar.js_app.zdic_lookup"
-        "js:baidu-baike-foxy" to "baidu_baike" -> "toolbar.js_app.baidu_baike"
-        "js:today-foxy" to "today" -> "toolbar.js_app.today"
-        else -> "toolbar.js_tools"
-    }
+    override val iconSlot = ButtonRegistry.appIcons[target]?.slot ?: JsToolsAction.iconSlot
     override val hasLongPress = true
 
     override fun execute(context: Context, service: FcitxInputMethodService, fcitx: FcitxConnection,

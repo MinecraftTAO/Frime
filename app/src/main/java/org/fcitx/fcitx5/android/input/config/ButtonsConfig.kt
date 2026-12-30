@@ -4,6 +4,7 @@
  */
 package org.fcitx.fcitx5.android.input.config
 
+import org.fcitx.fcitx5.android.input.action.ButtonRegistry
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
@@ -85,12 +86,10 @@ data class ConfigurableButton(
 
 internal fun List<ConfigurableButton>.includingMembers() = flatMap { listOf(it) + it.members }
 
-private val fixedButtonIds = setOf("toolbar_toggle", "hide_keyboard", "more", "input_method_options")
-
 /** Keep old flat layouts intact. Never expose a nested folder or a fixed control as an action. */
 internal fun List<ConfigurableButton>.visibleButtons(password: Boolean = false): List<ConfigurableButton> {
     val seen = mutableSetOf<String>()
-    fun allowed(id: String) = id !in fixedButtonIds && !(password && id == "voice_input")
+    fun allowed(id: String) = id !in ButtonRegistry.fixedIds && !(password && id == "voice_input")
     return mapNotNull { button ->
         if (!allowed(button.id) || !seen.add(button.id)) return@mapNotNull null
         if (!button.isFolder) return@mapNotNull button
@@ -131,7 +130,7 @@ data class ButtonsLayoutConfig(
      * Supports custom icon, text, and label.
      */
     @SerialName("toolbarToggleButton")
-    val toolbarToggleButton: ConfigurableButton = ConfigurableButton("toolbar_toggle"),
+    val toolbarToggleButton: ConfigurableButton = ConfigurableButton(ButtonRegistry.toggle.id),
 
     /**
      * Configuration for the hide keyboard button.
@@ -139,7 +138,7 @@ data class ButtonsLayoutConfig(
      * Supports custom icon, text, and label.
      */
     @SerialName("hideKeyboardButton")
-    val hideKeyboardButton: ConfigurableButton = ConfigurableButton("hide_keyboard"),
+    val hideKeyboardButton: ConfigurableButton = ConfigurableButton(ButtonRegistry.hide.id),
 
     /** Null distributes buttons evenly. Otherwise 0..100 positions the compact row in free space. */
     val kawaiiBarPosition: Int? = null
@@ -149,22 +148,8 @@ data class ButtonsLayoutConfig(
          * Default unified button configuration.
          */
         fun default(): ButtonsLayoutConfig = ButtonsLayoutConfig(
-            kawaiiBarButtons = listOf(
-                ConfigurableButton("undo"),
-                ConfigurableButton("redo"),
-                ConfigurableButton("cursor_move"),
-                ConfigurableButton("floating_toggle"),
-                ConfigurableButton("clipboard"),
-                ConfigurableButton("theme_toggle")
-            ),
-            // Note: input_method_options is always added automatically at the end of Status Area
-            statusAreaButtons = listOf(
-                ConfigurableButton("theme"),
-                ConfigurableButton("icon_theme"),
-                ConfigurableButton("reload_config"),
-                ConfigurableButton("virtual_keyboard"),
-                ConfigurableButton("one_handed_keyboard")
-            )
+            kawaiiBarButtons = ButtonRegistry.defaults(ButtonRegistry.Area.Toolbar).map { ConfigurableButton(it) },
+            statusAreaButtons = ButtonRegistry.defaults(ButtonRegistry.Area.Status).map { ConfigurableButton(it) }
         )
     }
 }
@@ -229,13 +214,7 @@ data class KawaiiBarButtonsConfig(
         @Deprecated("Use ButtonsLayoutConfig.default() instead")
         @Suppress("DEPRECATION")
         fun default(): KawaiiBarButtonsConfig = KawaiiBarButtonsConfig(
-            buttons = listOf(
-                ConfigurableButton("undo"),
-                ConfigurableButton("redo"),
-                ConfigurableButton("cursor_move"),
-                ConfigurableButton("floating_toggle"),
-                ConfigurableButton("clipboard")
-            )
+            buttons = ButtonRegistry.defaults(ButtonRegistry.Area.Toolbar, legacy = true).map { ConfigurableButton(it) }
         )
     }
 }
@@ -262,12 +241,7 @@ data class StatusAreaButtonsConfig(
         @Suppress("DEPRECATION")
         fun default(): StatusAreaButtonsConfig = StatusAreaButtonsConfig(
             // Note: input_method_options is always added automatically at the end of Status Area
-            buttons = listOf(
-                ConfigurableButton("theme"),
-                ConfigurableButton("reload_config"),
-                ConfigurableButton("virtual_keyboard"),
-                ConfigurableButton("one_handed_keyboard")
-            )
+            buttons = ButtonRegistry.defaults(ButtonRegistry.Area.Status, legacy = true).map { ConfigurableButton(it) }
         )
     }
 }

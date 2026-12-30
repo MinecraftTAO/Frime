@@ -4,6 +4,7 @@
  */
 package org.fcitx.fcitx5.android.input.status
 
+import org.fcitx.fcitx5.android.input.action.ButtonRegistry
 import android.net.Uri
 import android.content.Intent
 import android.os.Build
@@ -23,6 +24,7 @@ import org.fcitx.fcitx5.android.data.theme.IconThemeManager
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.input.FcitxInputMethodService
 import org.fcitx.fcitx5.android.input.action.ButtonAction
+import org.fcitx.fcitx5.android.input.action.FloatingToggleAction
 import org.fcitx.fcitx5.android.input.action.executeMacroSteps
 import org.fcitx.fcitx5.android.input.bar.ui.ToolButton
 import org.fcitx.fcitx5.android.input.broadcast.InputBroadcastReceiver
@@ -106,16 +108,11 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(Statu
     private fun staticEntries(): Array<StatusAreaEntry> {
         val configurableEntries = currentButtonsConfig.visibleButtons(service.isPasswordEditor).mapNotNull(::entryFor)
 
-        // Always add input_method_options at the end (fixed, not configurable)
-        val inputMethodOptionsAction = ButtonAction.allActions.find { it.id == "input_method_options" }!!
-        val inputMethodOptionsEntry = StatusAreaEntry.ActionEntry(
-            inputMethodOptionsAction,
-            context.getString(inputMethodOptionsAction.defaultLabelRes),
-            inputMethodOptionsAction.defaultIcon,
-            active = false
-        )
-
-        return (configurableEntries + inputMethodOptionsEntry).toTypedArray()
+        val fixed = ButtonRegistry.fixedStatus.map { action ->
+            StatusAreaEntry.ActionEntry(action, context.getString(action.defaultLabelRes),
+                action.defaultIcon, action.isActive(service))
+        }
+        return (configurableEntries + fixed).toTypedArray()
     }
 
     private fun renderEntries(actions: Array<Action>) {
@@ -278,17 +275,14 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(Statu
                             view = view,
                             onActionComplete = {
                                 // Refresh UI state after action completion (for floating toggle, etc.)
-                                if (entry.buttonAction.id == "floating_toggle") {
+                                if (entry.buttonAction == FloatingToggleAction) {
                                     renderEntries(fcitx.runImmediately { statusAreaActionsCached })
                                     // Close Status Area and return to keyboard
                                     windowManager.attachWindow(KeyboardWindow)
                                 }
                             }
                         )
-                        // Actions that open their own windows should not close Status Area
-                        val opensOwnWindow = entry.buttonAction.id in listOf("cursor_move", "clipboard")
-                        // For non-floating-toggle and non-window-opening actions that should close the Status Area
-                        if (entry.buttonAction.id != "floating_toggle" && !opensOwnWindow) {
+                        if (entry.buttonAction != FloatingToggleAction && !entry.buttonAction.opensOwnWindow) {
                             windowManager.attachWindow(KeyboardWindow)
                         }
                     }

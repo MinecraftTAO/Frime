@@ -2,11 +2,65 @@
 package org.fcitx.fcitx5.android.input.config
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromJsonElement
+import org.fcitx.fcitx5.android.data.theme.IconTheme
+import org.fcitx.fcitx5.android.input.action.ButtonRegistry
+import org.fcitx.fcitx5.android.input.keyboard.MacroStep
+import org.fcitx.fcitx5.android.input.voice.js.JsAppButtonBinding
+import org.fcitx.fcitx5.android.ui.main.settings.assistant.layout.LayoutAssistantPatch
+import org.fcitx.fcitx5.android.ui.main.settings.icon.getDefaultIconResForSlot
 import org.fcitx.fcitx5.android.input.status.StatusAreaEntry
 import org.junit.Assert.*
 import org.junit.Test
 
 class ButtonsLayoutConfigTest {
+    @Test fun staticActionsHaveUniqueIdsAndCompleteIconAndAssistantCatalogs() {
+        val ids = ButtonRegistry.entries.map { it.action.id }
+        val all = ids + ButtonRegistry.system.keys
+        assertEquals(all.size, all.toSet().size)
+        assertEquals(ids.toSet(), LayoutAssistantPatch.appIds)
+        assertTrue("text_processing" in LayoutAssistantPatch.appIds)
+        val slots = ButtonRegistry.entries.flatMap { (action) ->
+            listOfNotNull(action.iconSlot, action.iconSlotAlt, action.iconSlotActive)
+        } + ButtonRegistry.appIcons.values.map { it.slot }
+        assertEquals(slots.size, slots.toSet().size)
+        assertEquals(slots.toSet(), IconTheme.TOOLBAR_SLOTS.toSet())
+        slots.forEach { assertNotEquals(it, 0, getDefaultIconResForSlot(it)) }
+    }
+
+    @Suppress("DEPRECATION")
+    @Test fun unifiedAndLegacyDefaultsKeepTheirDistinctOrders() {
+        val toolbar = listOf("undo", "redo", "cursor_move", "floating_toggle", "clipboard")
+        val status = listOf("theme", "reload_config", "virtual_keyboard", "one_handed_keyboard")
+        assertEquals(toolbar, KawaiiBarButtonsConfig.default().buttons.map { it.id })
+        assertEquals(status, StatusAreaButtonsConfig.default().buttons.map { it.id })
+        val config = ButtonsLayoutConfig.default()
+        assertEquals(toolbar + "theme_toggle", config.kawaiiBarButtons.map { it.id })
+        assertEquals(listOf("theme", "icon_theme") + status.drop(1), config.statusAreaButtons.map { it.id })
+        assertEquals(listOf("input_method_options"), ButtonRegistry.fixedStatus.map { it.id })
+        assertTrue(ButtonRegistry.configurable.none { it.id in ButtonRegistry.fixedIds })
+    }
+
+    @Test fun oldMixedLayoutSurvivesSnapshotDecodingAndPasswordFiltering() {
+        val parser = UserJsonConfigStore.parser
+        val json = parser.parseToJsonElement("""{
+            "kawaiiBarButtons":[{"id":"more"},{"id":"group_1","tapFirst":true,"members":[
+                {"id":"voice_input"},{"id":"js_app:js:today-foxy/today","icon":"file:today.png"}]}],
+            "statusAreaButtons":[{"id":"custom_1","macroSteps":[{"type":"app_action","id":"undo"}]},
+                {"id":"voice_input"},{"id":"input_method_options"}]
+        }""")
+        val layout = parser.decodeFromJsonElement<ButtonsLayoutConfig>(json)
+        val folder = layout.kawaiiBarButtons.visibleButtons(password = false).single()
+        assertTrue(folder.tapFirst)
+        assertEquals("voice_input", folder.cover.id)
+        val filtered = layout.kawaiiBarButtons.visibleButtons(password = true).single()
+        assertFalse(filtered.tapFirst)
+        assertEquals("file:today.png", filtered.members.single().icon)
+        assertEquals(JsAppButtonBinding.Target("js:today-foxy", "today"), JsAppButtonBinding.decode(filtered.cover.id))
+        assertEquals(listOf("custom_1", "voice_input"), layout.statusAreaButtons.visibleButtons(false).map { it.id })
+        assertEquals(listOf(MacroStep.AppAction("undo")), layout.statusAreaButtons.visibleButtons(true).single().macroSteps)
+    }
+
     @Test fun unresolvedFirstMemberKeepsTheStatusFolderAccessibleWithoutRedirectingATap() {
         val first = ConfigurableButton("custom_cleared", text = "清")
         val folder = ConfigurableButton("group", members = listOf(first, ConfigurableButton("undo")), tapFirst = true)

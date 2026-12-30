@@ -19,6 +19,8 @@ import org.fcitx.fcitx5.android.core.FcitxAPI
 import org.fcitx.fcitx5.android.daemon.FcitxConnection
 import org.fcitx.fcitx5.android.input.FcitxInputMethodService
 import org.fcitx.fcitx5.android.input.action.ButtonAction
+import org.fcitx.fcitx5.android.input.action.ButtonRegistry
+import org.fcitx.fcitx5.android.input.action.MacroRoute
 import org.fcitx.fcitx5.android.input.action.SettingsInputStatsAction
 import org.fcitx.fcitx5.android.input.keyboard.MacroStep
 import org.fcitx.fcitx5.android.input.wm.InputWindowManager
@@ -44,6 +46,17 @@ import org.robolectric.shadows.ShadowDialog
 @Config(sdk = [30, 35], qualifiers = "w360dp-h640dp-mdpi", application = FcitxApplication::class,
     shadows = [EditorApplicationShadow::class])
 class MacroAppActionTest {
+    @Test fun everyPickerRowHasAnExecutableTargetAndLocalizedLabel() {
+        val ids = MacroEditorDialogFragment.APP_ACTION_IDS
+        assertEquals(ids.size, ids.toSet().size)
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        ids.forEach { id ->
+            assertTrue(id, ButtonAction.fromId(id) != null || MacroRoute.fromId(id)?.offered == true)
+            assertTrue(id, app.getString(requireNotNull(ButtonRegistry.macroLabel(id))).isNotBlank())
+        }
+        assertTrue("settings_input_methods" !in ids && "addon_list" !in ids)
+    }
+
     @Test fun missingAppTargetDoesNotLeaveADetachedSelectionInTheEditor() {
         val selection = mapOf("type" to "edit", "action" to "selectAll")
         for (id in listOf(null, " ", 42)) {

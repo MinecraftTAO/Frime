@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 package org.fcitx.fcitx5.android.input.voice.js
 
+import org.fcitx.fcitx5.android.input.action.ButtonRegistry
 import androidx.annotation.DrawableRes
 import org.fcitx.fcitx5.android.R
 
@@ -11,12 +12,7 @@ internal object JsAppButtonBinding {
     data class Target(val pluginId: String, val appId: String) {
         @get:DrawableRes
         val icon: Int
-            get() = when {
-                pluginId == "js:youdao-free-translate" && appId == "youdao_translate" -> R.drawable.ic_youdao_24
-                pluginId == "js:bilibili-translate" && appId == "bilibili_translate" -> R.drawable.ic_bilibili_24
-                pluginId == "js:zdic-foxy" && appId == "zdic_lookup" -> R.drawable.ic_zdic_24
-                pluginId == "js:baidu-baike-foxy" && appId == "baidu_baike" -> R.drawable.ic_baidu_baike_24
-                pluginId == "js:today-foxy" && appId == "today" -> R.drawable.ic_today_24
+            get() = ButtonRegistry.appIcons[this]?.icon ?: when {
                 pluginId == JsAppSelection.DEFAULT_PLUGIN_ID && appId == JsAppSelection.DEFAULT_APP_ID ->
                     R.drawable.ic_auto_awesome_24
                 else -> R.drawable.ic_baseline_code_24

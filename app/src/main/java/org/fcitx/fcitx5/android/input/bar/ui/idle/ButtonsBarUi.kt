@@ -16,6 +16,9 @@ import org.fcitx.fcitx5.android.data.theme.IconThemeManager
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.input.FcitxInputMethodService
 import org.fcitx.fcitx5.android.input.action.ButtonAction
+import org.fcitx.fcitx5.android.input.action.VoiceInputAction
+import org.fcitx.fcitx5.android.input.action.FloatingToggleAction
+import org.fcitx.fcitx5.android.input.action.OneHandedKeyboardAction
 import org.fcitx.fcitx5.android.input.action.JsAppButtonAction
 import org.fcitx.fcitx5.android.input.bar.KawaiiBarComponent
 import org.fcitx.fcitx5.android.input.bar.ToolbarMetrics
@@ -27,8 +30,6 @@ import splitties.dimensions.dp
 import splitties.views.dsl.core.Ui
 import splitties.views.dsl.core.view
 
-private const val LANGUAGE_SWITCH_ID = "language_switch"
-private const val VOICE_INPUT_ID = "voice_input"
 
 /** Ordered theme slots; voice input retains its former system slot as a last fallback. */
 internal fun resolveButtonIconSlots(
@@ -37,9 +38,9 @@ internal fun resolveButtonIconSlots(
     asciiMode: Boolean
 ): List<String> = buildList {
     if (active) action.iconSlotActive?.let(::add)
-    if (asciiMode && action.id == LANGUAGE_SWITCH_ID) action.iconSlotAlt?.let(::add)
+    if (asciiMode) action.iconSlotAlt?.let(::add)
     action.iconSlot?.let(::add)
-    if (action.id == VOICE_INPUT_ID) add("system.voice_input")
+    if (action == VoiceInputAction) add("system.voice_input")
 }.distinct()
 
 /**
@@ -164,7 +165,7 @@ class ButtonsBarUi(
         if (asciiMode == ascii) return
         asciiMode = ascii
         buttons.forEach { config ->
-            if (config.cover.id != LANGUAGE_SWITCH_ID) return@forEach
+            if (ButtonAction.fromId(config.cover.id)?.iconSlotAlt == null) return@forEach
             val button = buttonMap[config.id] ?: return@forEach
             applyIconAndText(button, config)
         }
@@ -192,15 +193,8 @@ class ButtonsBarUi(
         button.bindToolbarIcon(config.cover, buttonActiveMap[config.cover.id] == true, asciiMode)
     }
 
-    private fun getDefaultLabel(buttonId: String): String {
-        // Return default label from ButtonAction
-        return ButtonAction.fromId(buttonId)?.let { action ->
-            ctx.getString(action.defaultLabelRes)
-        } ?: when (buttonId) {
-            "floating_toggle" -> ctx.getString(R.string.floating_keyboard)
-            else -> buttonId
-        }
-    }
+    private fun getDefaultLabel(buttonId: String): String =
+        ButtonAction.fromId(buttonId)?.let { ctx.getString(it.defaultLabelRes) } ?: buttonId
 
     fun getButton(buttonId: String): ToolButton? = buttonMap[buttonId]
 
@@ -209,20 +203,22 @@ class ButtonsBarUi(
     }
 
     fun setFloatingState(isFloating: Boolean) {
-        setButtonActiveState("floating_toggle", isFloating)
+        setButtonActiveState(FloatingToggleAction.id, isFloating)
     }
 
     fun setOneHandKeyboardState(isOneHanded: Boolean) {
-        setButtonActiveState("one_handed_keyboard", isOneHanded)
+        setButtonActiveState(OneHandedKeyboardAction.id, isOneHanded)
     }
 
     private fun setButtonActiveState(buttonId: String, active: Boolean) {
         val previous = buttonActiveMap.put(buttonId, active)
         if (previous == active) return
-        val config = buttons.firstOrNull { it.cover.id == buttonId } ?: return
-        val button = buttonMap[config.id] ?: return
-        button.setActive(active)
-        applyIconAndText(button, config)
+        buttons.forEach { config ->
+            if (config.cover.id != buttonId) return@forEach
+            val button = buttonMap[config.id] ?: return@forEach
+            button.setActive(active)
+            applyIconAndText(button, config)
+        }
     }
 
     /**
@@ -257,7 +253,8 @@ class ButtonsBarUi(
      * Update all buttons' active state based on their ButtonAction.isActive() method.
      */
     fun updateButtonsState(service: FcitxInputMethodService) {
-        ButtonAction.allConfigurableActions.forEach { action ->
+        buttons.forEach { config ->
+            val action = ButtonAction.fromId(config.cover.id) ?: return@forEach
             setButtonActiveState(action.id, action.isActive(service))
         }
     }
@@ -302,7 +299,7 @@ internal fun ToolButton.bindToolbarIcon(
         setText(config.text)
         return
     }
-    val alt = asciiMode && config.id == LANGUAGE_SWITCH_ID
+    val alt = asciiMode && action?.iconSlotAlt != null
     val icon = if (alt) config.iconAscii ?: config.icon else config.icon
     if (icon != null) {
         if (icon.startsWith(ButtonIconFile.PREFIX)) {
