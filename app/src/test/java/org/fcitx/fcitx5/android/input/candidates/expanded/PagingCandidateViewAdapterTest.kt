@@ -3,9 +3,6 @@ package org.fcitx.fcitx5.android.input.candidates.expanded
 
 import android.app.Activity
 import android.os.Looper
-import android.text.Spanned
-import android.text.TextPaint
-import android.text.style.CharacterStyle
 import android.view.View
 import android.view.ViewGroup
 import androidx.lifecycle.Lifecycle
@@ -23,6 +20,7 @@ import org.fcitx.fcitx5.android.input.AutoScaleTextView
 import org.fcitx.fcitx5.android.input.candidates.CandidateViewHolder
 import org.fcitx.fcitx5.android.input.candidates.expanded.window.BaseExpandedCandidateWindow
 import org.fcitx.fcitx5.android.input.candidates.CandidateFontSizes
+import org.fcitx.fcitx5.android.input.candidates.paintAt
 import org.fcitx.fcitx5.android.input.font.FontProviders
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorApplicationShadow
 import org.junit.Assert.*
@@ -126,9 +124,7 @@ class PagingCandidateViewAdapterTest {
         val text = (holder.ui.root.getChildAt(0) as ViewGroup).getChildAt(0) as AutoScaleTextView
         assertEquals("body comment", text.text.toString())
         assertEquals(28f * text.resources.displayMetrics.scaledDensity, text.textSize, 0.01f)
-        val commentPaint = TextPaint(text.paint).apply {
-            (text.text as Spanned).getSpans(5, 6, CharacterStyle::class.java).forEach { it.updateDrawState(this) }
-        }
+        val commentPaint = paintAt(text, 5)
         assertEquals(text.typeface, commentPaint.typeface)
         assertEquals(FontProviders.commentFontSizePx(text.context).toFloat(), commentPaint.textSize, 0.01f)
         // Styling/offset changes never manufacture a target for the still displayed page.

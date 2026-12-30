@@ -9,7 +9,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.annotation.StringRes
-import androidx.preference.PreferenceManager
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.fcitx.fcitx5.android.FcitxApplication
@@ -25,7 +24,7 @@ import splitties.views.dsl.core.wrapContent
 
 class FontSizeActivity : SettingsUiActivity() {
     private val prefs by lazy {
-        PreferenceManager.getDefaultSharedPreferences((application as FcitxApplication).directBootAwareContext)
+        (application as FcitxApplication).fontSizePreferences
     }
 
     private data class FontEntry(

@@ -33,6 +33,7 @@ import org.fcitx.fcitx5.android.data.theme.IconThemeManager
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.input.config.DirectBootLayoutSync
 import org.fcitx.fcitx5.android.input.config.UserConfigFiles
+import org.fcitx.fcitx5.android.input.font.FontProviders
 import org.fcitx.fcitx5.android.input.picker.SymbolCatalogType
 import org.fcitx.fcitx5.android.ui.main.LogActivity
 import org.fcitx.fcitx5.android.utils.AppUtil
@@ -70,6 +71,12 @@ class FcitxApplication : Application(), androidx.work.Configuration.Provider {
         get() = androidx.work.Configuration.Builder().setMinimumLoggingLevel(android.util.Log.WARN).build()
 
     val coroutineScope = MainScope() + CoroutineName("FcitxApplication")
+
+    // Cache only for this application and its Direct Boot storage context.
+    internal val fontSizePreferences by lazy {
+        PreferenceManager.getDefaultSharedPreferences(directBootAwareContext)
+            .also { it.registerOnSharedPreferenceChangeListener(FontProviders) }
+    }
 
     internal val themeFilesDirectory by lazy {
         java.io.File(getExternalFilesDir(null), "theme").also { it.mkdirs() }

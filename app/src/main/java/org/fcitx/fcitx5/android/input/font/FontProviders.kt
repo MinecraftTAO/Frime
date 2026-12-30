@@ -3,7 +3,6 @@ package org.fcitx.fcitx5.android.input.font
 
 import android.content.Context
 import android.content.SharedPreferences
-import androidx.preference.PreferenceManager
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
@@ -19,10 +18,7 @@ object FontProviders : SharedPreferences.OnSharedPreferenceChangeListener {
     private val refreshPending = AtomicBoolean()
     val fontGeneration: Long get() = generation.get()
 
-    private val prefs by lazy {
-        PreferenceManager.getDefaultSharedPreferences(FcitxApplication.getInstance().directBootAwareContext)
-            .also { it.registerOnSharedPreferenceChangeListener(this) }
-    }
+    private val prefs get() = FcitxApplication.getInstance().fontSizePreferences
 
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences, key: String?) {
         if (key == null || key in keys) markNeedsRefresh()

@@ -2,9 +2,6 @@
 package org.fcitx.fcitx5.android.input.candidates
 
 import android.app.Activity
-import android.text.Spanned
-import android.text.TextPaint
-import android.text.style.CharacterStyle
 import android.view.View
 import android.view.ViewGroup
 import org.fcitx.fcitx5.android.FcitxApplication
@@ -143,12 +140,5 @@ class CandidateRenderingStateTest {
         ui.root.measure(View.MeasureSpec.makeMeasureSpec(500, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(100, View.MeasureSpec.EXACTLY))
         ui.root.layout(0, 0, 500, 100)
-    }
-
-    private fun paintAt(text: android.widget.TextView, position: Int): TextPaint = TextPaint(text.paint).apply {
-        color = text.currentTextColor
-        (text.text as? Spanned)?.getSpans(position, position + 1, CharacterStyle::class.java)?.forEach {
-            it.updateDrawState(this)
-        }
     }
 }

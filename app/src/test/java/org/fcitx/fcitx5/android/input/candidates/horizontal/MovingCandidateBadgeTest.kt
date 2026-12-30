@@ -3,9 +3,6 @@ package org.fcitx.fcitx5.android.input.candidates.horizontal
 
 import android.app.Activity
 import android.os.Looper
-import android.text.Spanned
-import android.text.TextPaint
-import android.text.style.CharacterStyle
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -21,6 +18,7 @@ import org.fcitx.fcitx5.android.input.candidates.CandidateIndexBadgeContent
 import org.fcitx.fcitx5.android.input.candidates.CandidateViewHolder
 import org.fcitx.fcitx5.android.input.font.FontProviders
 import org.fcitx.fcitx5.android.input.candidates.CandidateFontSizes
+import org.fcitx.fcitx5.android.input.candidates.paintAt
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorApplicationShadow
 import org.junit.Assert.*
 import org.junit.Rule
@@ -279,10 +277,7 @@ class MovingCandidateBadgeTest {
                 assertEquals(candidate.text + " comment", text.text.toString())
                 assertEquals(28f * text.resources.displayMetrics.scaledDensity, text.textSize, 0.01f)
                 val commentStart = candidate.text.length + 1
-                val commentPaint = TextPaint(text.paint).apply {
-                    (text.text as Spanned).getSpans(commentStart, commentStart + 1,
-                        CharacterStyle::class.java).forEach { it.updateDrawState(this) }
-                }
+                val commentPaint = paintAt(text, commentStart)
                 assertEquals(text.typeface, commentPaint.typeface)
                 assertEquals(FontProviders.commentFontSizePx(text.context).toFloat(), commentPaint.textSize, 0.01f)
                 assertEquals(candidate.selectionTarget, holder.selectionFor(adapter.candidates[position]))
