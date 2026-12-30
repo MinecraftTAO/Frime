@@ -62,7 +62,7 @@ class FontSizeActivity : SettingsUiActivity() {
                 setOnClickListener { openFontSizeEditor(entry, this) }
             }
             updateRow(entry, row)
-            rows.addView(row, LinearLayout.LayoutParams(matchParent, wrapContent).apply { bottomMargin = dp(8) })
+            rows.addView(row, LinearLayout.LayoutParams(rows.matchParent, rows.wrapContent).apply { bottomMargin = dp(8) })
         }
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
