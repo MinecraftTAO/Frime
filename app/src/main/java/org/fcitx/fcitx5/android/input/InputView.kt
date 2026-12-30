@@ -3203,19 +3203,6 @@ class InputView(
         )
     }
 
-    internal fun showLandedEffect(text: String) {
-        if (!windowManager.view.isShown) return
-        val prefs = ThemeManager.prefs
-        keyEffects.landedDirection = prefs.landedEffectDirection.getValue()
-        keyEffects.landedSizeFactor = prefs.landedEffectSize.getValue() / 100f
-        keyEffects.landedSpeedFactor = prefs.landedEffectSpeed.getValue() / 100f
-        keyEffects.landedAllowHan = prefs.landedAllowHan.getValue()
-        keyEffects.landedAllowAlpha = prefs.landedAllowAlpha.getValue()
-        keyEffects.landedAllowSymbol = prefs.landedAllowSymbol.getValue()
-        keyEffects.accentColor = typingEffectColor()
-        keyEffects.onCommitText(text)
-    }
-
     internal fun clearTypingEffects() = keyEffects.clear()
 
     @Keep

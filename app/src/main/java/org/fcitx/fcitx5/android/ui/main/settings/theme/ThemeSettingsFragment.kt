@@ -64,7 +64,7 @@ class ThemeSettingsFragment : ManagedPreferenceFragment(ThemeManager.prefs) {
         with(prefs) {
             addCategory(
                 R.string.theme_style_skin_appearance,
-                followSystemDayNightTheme, lightModeTheme, darkModeTheme, randomThemeOnShow,
+                followSystemDayNightTheme, lightModeTheme, darkModeTheme,
             )
             addCategory(
                 R.string.theme_style_key_shapes,
@@ -94,11 +94,6 @@ class ThemeSettingsFragment : ManagedPreferenceFragment(ThemeManager.prefs) {
                 R.string.theme_style_typing_effects,
                 keyEffectEnabled, keyEffectStyle, keyEffectSpeed, keyEffectDensity,
                 keyEffectCustomColorEnabled, keyEffectCustomColor,
-            )
-            addCategory(
-                R.string.theme_style_landed_effects,
-                landedEffectEnabled, landedEffectDirection, landedEffectSize, landedEffectSpeed,
-                landedAllowHan, landedAllowAlpha, landedAllowSymbol,
             )
         }
         remaining.values.forEach { addRow(screen, it) }

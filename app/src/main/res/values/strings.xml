@@ -204,17 +204,6 @@
     <string name="key_effect_color_preview">颜色预览与透明度</string>
     <string name="key_effect_color_saturation_value">饱和度与亮度</string>
     <string name="key_effect_color_hue">色相</string>
-    <string name="landed_effect_enable">落字特效（上屏文字飘散）</string>
-    <string name="landed_effect_direction">落字方向</string>
-    <string name="landed_effect_size">落字字号</string>
-    <string name="landed_effect_speed">落字速度</string>
-    <string name="landed_allow_han">汉字</string>
-    <string name="landed_allow_alpha">字母和数字</string>
-    <string name="landed_allow_symbol">标点和符号</string>
-    <string name="landed_direction_up">向上</string>
-    <string name="landed_direction_down">向下</string>
-    <string name="landed_direction_left">向左</string>
-    <string name="landed_direction_right">向右</string>
     <string name="move_main_text_for_alt_label">副标签存在时移动主字符</string>
     <string name="key_border">启用按键边框</string>
     <string name="brightness">亮度</string>
@@ -273,8 +262,6 @@
     <string name="config_protocol_not_supported_summary">此插件要求应用协议 v%1$d，而当前应用最高支持 v%2$d。请升级应用。</string>
     <string name="follow_system_day_night_theme">跟随系统夜间模式</string>
     <string name="follow_system_day_night_theme_summary">覆盖手动主题选择</string>
-    <string name="random_theme_on_show">随机选主题</string>
-    <string name="random_theme_on_show_summary">每次键盘升起时，从主题库随机挑一个主题设为当前主题</string>
     <string name="light_mode_theme">亮色模式主题</string>
     <string name="dark_mode_theme">暗色模式主题</string>
 
@@ -348,7 +335,6 @@
     <string name="theme_style_candidate_area">工具栏与候选区</string>
     <string name="theme_style_panels">面板与导航栏</string>
     <string name="theme_style_typing_effects">打字特效</string>
-    <string name="theme_style_landed_effects">落字特效</string>
     <string name="theme_fixed_light">固定亮色</string>
     <string name="theme_fixed_dark">固定暗色</string>
     <string name="theme_fixed_light_summary">当前固定为亮色皮肤，点按可切换为暗色</string>
@@ -472,7 +458,6 @@
     <string name="exception_table_import_both_files">请先选择以上两个文件导入</string>
     <string name="notification_permission_message">没有发送通知的权限，我们无法在一些耗时操作完成时通知您。</string>
     <string name="notification_permission_title">没有通知权限</string>
-    <string name="toolbar_num_row_on_password">输入密码时在工具栏上显示数字行</string>
     <string name="use_single_rime_session">使用单一 Rime 会话</string>
     <string name="use_single_rime_session_summary">跨应用复用会话，保留方案、开关和最近输入上下文；密码等敏感输入仍使用隔离会话。</string>
     <string name="start_in_chinese_mode">每次打开键盘默认中文</string>

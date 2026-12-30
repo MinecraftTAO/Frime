@@ -23,7 +23,6 @@ import org.fcitx.fcitx5.android.core.StrokeActionTarget
 import org.fcitx.fcitx5.android.core.StrokeFilterState
 import org.fcitx.fcitx5.android.core.StrokeOperation
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
-import org.fcitx.fcitx5.android.input.bar.KawaiiBarComponent
 import org.fcitx.fcitx5.android.input.broadcast.InputBroadcastReceiver
 import org.fcitx.fcitx5.android.input.broadcast.PreeditEmptyStateComponent
 import org.fcitx.fcitx5.android.input.broadcast.ReturnKeyDrawableComponent
@@ -56,7 +55,6 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
     private val commonKeyActionListener: CommonKeyActionListener by manager.must()
     private val windowManager: InputWindowManager by manager.must()
     private val popup: PopupComponent by manager.must()
-    private val bar: KawaiiBarComponent by manager.must()
     private val returnKeyDrawable: ReturnKeyDrawableComponent by manager.must()
     private val preeditState: PreeditEmptyStateComponent by manager.must()
     private val owningInputView by manager.inputView()
@@ -517,18 +515,12 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
                     if (notifyHeightChange) {
                         service.inputView?.onKeyboardHeightSourceChanged()
                     }
-                    if (windowManager.isAttached(this)) {
-                        notifyBarLayoutChanged()
-                    }
                     return@post
                 }
                 detachCurrentLayout()
                 attachLayout(target)
                 if (notifyHeightChange) {
                     service.inputView?.onKeyboardHeightSourceChanged()
-                }
-                if (windowManager.isAttached(this)) {
-                    notifyBarLayoutChanged()
                 }
             } else {
                 // 符号面板：目标名取自 PickerWindow.Key（Symbol / Emoji / Kaomoji）。
@@ -769,7 +761,6 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
             switchLayout(snapshot.currentKeyboardName, remember = false, restartKeepingLayout = true)
         } else {
             currentKeyboard?.refreshStyle()
-            notifyBarLayoutChanged()
         }
         Logx.i(LogTag.VoiceKbd,
             "voice finished afterRestore name=$currentKeyboardName latched=$latchedLayerKey " +
@@ -967,7 +958,6 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
         applyPendingFontRefresh()
         viewTasks.post { applyPendingFontRefresh() }
         applyAuxActions(lastAuxActions)
-        notifyBarLayoutChanged()
         service.inputView?.requestBlurRefresh(retryFrames = 8)
     }
 
@@ -997,13 +987,6 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
         }
         service.inputView?.clearAuxBar()
         popup.dismissAll()
-    }
-
-    // Call this when
-    // 1) the keyboard window was newly attached
-    // 2) currently keyboard window is attached and switchLayout was used
-    private fun notifyBarLayoutChanged() {
-        bar.onKeyboardLayoutSwitched(numericLayoutShowing())
     }
 
     fun updateBounds() {

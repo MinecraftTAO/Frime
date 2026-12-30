@@ -226,7 +226,7 @@ class KeyboardGroupFragment : ManagedPreferenceFragment(AppPrefs.getInstance().k
             // 「工具栏大小」是工具栏自身尺寸，放这里才符合"工具栏的设置进工具栏组"的直觉。
             GROUP_TOOLBAR to setOf(
                 "toolbar_height_percent", "toolbar_candidate_animation",
-                "inline_suggestions", "toolbar_num_row_on_password",
+                "inline_suggestions",
             ),
             GROUP_CANDIDATE to setOf(
                 "horizontal_candidate_style", "horizontal_candidate_overflow_scroll",

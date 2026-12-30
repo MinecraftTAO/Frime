@@ -1417,8 +1417,6 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             return if (it.commitText(text, 1)) CommitRequestResult.REQUEST_ACCEPTED else CommitRequestResult.REQUEST_REJECTED
         }
         val ic = currentInputConnection ?: return CommitRequestResult.NO_CONNECTION
-        val effectEditor = if (text.isNotEmpty() && ThemeManager.prefs.landedEffectEnabled.getValue() &&
-            canShowTypingEffects()) editorSession.capture() else null
         var accepted = false
         // when composing text equals commit content, finish composing text as-is
         if (composing.isNotEmpty() && composingText.toString() == text) {
@@ -1449,9 +1447,6 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             }
         }
         if (!accepted) return CommitRequestResult.REQUEST_REJECTED
-        if (effectEditor?.isCurrent() == true && ic === applicationInputConnection && canShowTypingEffects()) {
-            inputView?.showLandedEffect(text)
-        }
         return CommitRequestResult.REQUEST_ACCEPTED
     }
 
@@ -1839,8 +1834,6 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         }
         lastKnownConfig = uiConfig
     }
-
-    private var randomThemeSession: EditorSessionTracker.Token? = null
 
     override fun onWindowShown() {
         super.onWindowShown()
@@ -2511,7 +2504,6 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         // Android may show a retained keyboard window for a non-editor too.
         // TYPE_NULL terminals are promoted by their first actual key/action.
         try {
-            maybeRandomizeThemeOnShow(restarting)
             val inputSessionGeneration = this.inputSessionGeneration
             Timber.d("onStartInputView: restarting=$restarting")
             MainService.startSyncService(this, "ime-start-input-view", imeSyncActive = true)
@@ -2552,12 +2544,6 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             }
             updateStatusIcon()
         }
-    }
-
-    private fun maybeRandomizeThemeOnShow(restarting: Boolean) {
-        if (restarting || !ThemeManager.prefs.randomThemeOnShow.getValue() || randomThemeSession?.isCurrent() == true) return
-        randomThemeSession = editorSession.capture() ?: return
-        ThemeManager.pickRandomThemeFromLibrary()
     }
 
     private fun ensurePreferredVoiceInputProviderAvailable(info: EditorInfo) {

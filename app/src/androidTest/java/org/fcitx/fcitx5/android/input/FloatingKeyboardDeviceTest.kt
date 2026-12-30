@@ -279,9 +279,9 @@ class FloatingKeyboardDeviceTest {
 
             // Exercise actual key dispatch after moving, then cancel a held press without input.
             val key = value { descendants(checkNotNull(input()).keyboardView).filterIsInstance<KeyView>()
-                .first { it.isShown && (it.def as? KeyDef.Appearance.ToolbarText)?.displayText == "1" } }
+                .first { it.isShown && (it.def as? KeyDef.Appearance.Text)?.displayText.equals("a", ignoreCase = true) } }
             tap { key }
-            await("The translated keyboard must commit to the real editor") { editor.text.toString() == "1" }
+            await("The translated keyboard must commit to the real editor") { editor.text.toString().equals("a", ignoreCase = true) }
             main { editor.text.clear() }
             record("translated_keyboard_commits=true password_editor_no_learning=true")
             val keyBounds = value { bounds(key) }

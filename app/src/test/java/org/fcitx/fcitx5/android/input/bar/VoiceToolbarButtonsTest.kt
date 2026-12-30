@@ -13,8 +13,6 @@ import org.fcitx.fcitx5.android.data.prefs.SplitKeyboardStateManager
 import org.fcitx.fcitx5.android.data.theme.ThemePreset
 import org.fcitx.fcitx5.android.input.bar.ui.IdleUi
 import org.fcitx.fcitx5.android.input.config.ConfigurableButton
-import org.fcitx.fcitx5.android.input.keyboard.CommonKeyActionListener
-import org.fcitx.fcitx5.android.input.popup.PopupComponent
 import org.fcitx.fcitx5.android.ui.common.SettingsUiActivity
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorApplicationShadow
 import org.junit.Assert.*
@@ -38,8 +36,7 @@ class VoiceToolbarButtonsTest {
             SplitKeyboardStateManager.init(activity)
             // Space-hold recording also needs a finish control when no microphone is configured.
             for (buttons in listOf(listOf(ConfigurableButton("voice_input")), emptyList())) {
-                val ui = IdleUi(activity, ThemePreset.PixelLight, PopupComponent(),
-                    CommonKeyActionListener(), buttonsConfig = buttons)
+                val ui = IdleUi(activity, ThemePreset.PixelLight, buttonsConfig = buttons)
                 activity.setContentView(ui.root)
                 ui.root.setViewTreeLifecycleOwner(activity)
                 ui.applyToolbarScale()
@@ -79,7 +76,6 @@ class VoiceToolbarButtonsTest {
                     ui.hideVoiceStatus()
                     assertFalse(ui.voiceInputFinishButton.isShown)
                     assertEquals(state == IdleUi.State.Toolbar, ui.buttonsUi.root.isShown)
-                    assertEquals(state == IdleUi.State.NumberRow, ui.numberRow.isShown)
                 }
             }
         } finally { controller.pause().stop().destroy() }
@@ -93,8 +89,6 @@ class VoiceToolbarButtonsTest {
             val ui = IdleUi(
                 activity,
                 ThemePreset.PixelLight,
-                PopupComponent(),
-                CommonKeyActionListener(),
                 buttonsConfig = listOf(ConfigurableButton("voice_input"))
             )
             activity.setContentView(ui.root)

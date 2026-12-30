@@ -205,30 +205,6 @@ private class TrailChain {
 }
 
 
-/**
- * 「落字」上屏特效的单个文字粒子：每个上屏汉字对应一个。
- */
-private data class LandedParticle(
-    val glyph: String,
-    val x: Float,
-    val y: Float,
-    val vx: Float,
-    val vy: Float,
-    val size: Float,
-    val angle: Float,
-    val spin: Float,
-    val color: Int
-)
-
-/**
- * 一次上屏产生的落字批次，共享起始时间与运动方向。
- */
-private data class LandedBatch(
-    val particles: List<LandedParticle>,
-    val bornAt: Long,
-    val durationMs: Long
-)
-
 class KeyEffectView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
@@ -264,7 +240,6 @@ class KeyEffectView @JvmOverloads constructor(
     private val scratchHead = FloatArray(2)
 
     private val batches = ArrayDeque<HitBatch>()
-    private val landedBatches = ArrayDeque<LandedBatch>()
     private var scheduledFrameAt = NO_FRAME
     private var speedFactor = 1.0f
     private var density = 1.0f
@@ -279,23 +254,6 @@ class KeyEffectView @JvmOverloads constructor(
 
     /** 当前生效样式，由外部（偏好设置）设置。 */
     var style: KeyEffectStyle = KeyEffectStyle.OFF
-
-    /** 「落字」飘散方向，默认向上。 */
-    var landedDirection: LandedDirection = LandedDirection.UP
-
-    /**
-     * 「落字」字号倍率。1f 为基准（键盘高度的 11%），越大字越大。
-     * 与按键特效的 density/speed 独立，方便用户单独调整落字观感。
-     */
-    var landedSizeFactor: Float = 1.0f
-
-    /** 「落字」速度倍率。增大时在更短的时间内走完同一段距离。 */
-    var landedSpeedFactor: Float = 1.0f
-
-    /** 三类字符是否参与落字特效。默认全开，保持老用户行为不变。 */
-    var landedAllowHan: Boolean = true      // 汉字（CJK）
-    var landedAllowAlpha: Boolean = true    // 英文字母/数字
-    var landedAllowSymbol: Boolean = true   // 符号/标点/各类特殊字符
 
     /** 特效主色，跟随主题强调色。 */
     var accentColor: Int = Color.WHITE
@@ -508,50 +466,6 @@ class KeyEffectView @JvmOverloads constructor(
         return MeteorCurve(xs, ys, distances)
     }
 
-    /** Generate a bounded sample of glyphs from an accepted editor commit. */
-    fun onCommitText(text: String) {
-        if (width <= 0 || height <= 0 || Color.alpha(accentColor) == 0) return
-        val glyphs = landedGlyphs(text)
-        if (glyphs.isEmpty()) return
-        val now = SystemClock.uptimeMillis()
-        val sp = landedSpeedFactor.coerceIn(0.3f, 3f)
-        val life = (LANDED_LIFE_MS / sp).toLong()
-        val r = Random(now.toInt() xor glyphs.first().hashCode())
-        val kbH = height.toFloat()
-        val size = (kbH * 0.11f * landedSizeFactor.coerceIn(0.4f, 2f)).coerceIn(20f, 160f)
-        val originY = kbH * 0.55f
-        val originX = width * 0.5f
-        val spreadX = width * 0.34f
-        val travel = kbH * 0.55f
-
-        val particles = glyphs.map { glyph ->
-            val baseX = originX + (r.nextFloat() - 0.5f) * spreadX
-            val baseY = originY + (r.nextFloat() - 0.5f) * kbH * 0.10f
-            // 沿主方向给速度，垂直方向加一点随机抖动，形成自然飘散。
-            val jitter = (r.nextFloat() - 0.5f) * travel * 0.42f
-            val (vx, vy) = when (landedDirection) {
-                LandedDirection.UP -> jitter to -travel * (0.7f + r.nextFloat() * 0.5f)
-                LandedDirection.DOWN -> jitter to travel * (0.7f + r.nextFloat() * 0.5f)
-                LandedDirection.LEFT -> -travel * (0.7f + r.nextFloat() * 0.5f) to jitter
-                LandedDirection.RIGHT -> travel * (0.7f + r.nextFloat() * 0.5f) to jitter
-            }
-            LandedParticle(
-                glyph = glyph,
-                x = baseX,
-                y = baseY,
-                vx = vx,
-                vy = vy,
-                size = size * (0.85f + r.nextFloat() * 0.3f),
-                angle = (r.nextFloat() - 0.5f) * 0.5f,
-                spin = (r.nextFloat() - 0.5f) * 0.02f,
-                color = accentColor
-            )
-        }
-        landedBatches.addLast(LandedBatch(particles, now, life))
-        if (landedBatches.size > MAX_LANDED_BATCHES) landedBatches.removeFirst()
-        scheduleFrame()
-    }
-
     private fun buildParticles(
         style: KeyEffectStyle,
         cx: Float,
@@ -679,11 +593,6 @@ class KeyEffectView @JvmOverloads constructor(
             val next = if (chain == null) NEXT_VSYNC else advanceTrail(batch, chain, now)
             if (now >= batch.expireAt) iter.remove() else nextFrame = minOf(nextFrame, next)
         }
-        val landedIter = landedBatches.iterator()
-        while (landedIter.hasNext()) {
-            val batch = landedIter.next()
-            if (now - batch.bornAt >= batch.durationMs) landedIter.remove() else nextFrame = NEXT_VSYNC
-        }
         if (nextFrame != NO_FRAME) {
             visibility = VISIBLE
             invalidate()
@@ -774,38 +683,6 @@ class KeyEffectView @JvmOverloads constructor(
                     }
                 }
             }
-        }
-        for (batch in landedBatches) {
-            val elapsed = now - batch.bornAt
-            val t = (elapsed.toFloat() / batch.durationMs).coerceIn(0f, 1f)
-            drawLanded(canvas, batch, t)
-        }
-    }
-
-    /**
-     * 绘制落字：文字沿初速度飘散，前段快速淡入、后段淡出，带轻微旋转。
-     * 字号随进度略微放大，模拟 dahi「落字」从键盘浮现的效果。
-     */
-    private fun drawLanded(canvas: Canvas, batch: LandedBatch, t: Float) {
-        paint.style = Paint.Style.FILL
-        paint.textAlign = Paint.Align.CENTER
-        // 0~0.15 淡入，0.15~1 淡出
-        val alpha = if (t < 0.15f) {
-            (t / 0.15f * 255f).toInt()
-        } else {
-            ((1f - (t - 0.15f) / 0.85f) * 255f).toInt()
-        }.coerceIn(0, 255)
-        val ease = 1f - (1f - t) * (1f - t)
-        for (p in batch.particles) {
-            val x = p.x + p.vx * ease
-            val y = p.y + p.vy * ease
-            paint.textSize = p.size * (1f + t * 0.18f)
-            paint.color = colorAlpha(p.color, alpha)
-            canvas.save()
-            canvas.translate(x, y)
-            canvas.rotate((p.angle + p.spin * t * 100f).toDegrees())
-            canvas.drawText(p.glyph, 0f, paint.textSize * 0.35f, paint)
-            canvas.restore()
         }
     }
 
@@ -1182,50 +1059,6 @@ class KeyEffectView @JvmOverloads constructor(
 
     private fun Float.toDegrees(): Float = (this * 180f / PI_F)
 
-    private enum class CharCategory { None, Han, Alpha, Symbol }
-
-    private fun landedGlyphs(text: String): List<String> {
-        val glyphs = ArrayList<String>(MAX_LANDED_GLYPHS)
-        var start = 0
-        var scanned = 0
-        while (start < text.length && scanned < MAX_LANDED_SCAN && glyphs.size < MAX_LANDED_GLYPHS) {
-            val codePoint = Character.codePointAt(text, start)
-            val end = start + Character.charCount(codePoint)
-            val allowed = when (classifyChar(codePoint)) {
-                CharCategory.Han -> landedAllowHan
-                CharCategory.Alpha -> landedAllowAlpha
-                CharCategory.Symbol -> landedAllowSymbol
-                CharCategory.None -> false
-            }
-            if (allowed) glyphs.add(text.substring(start, end))
-            start = end
-            scanned++
-        }
-        return glyphs
-    }
-
-    private fun classifyChar(c: Int): CharCategory {
-        if (c < 0x20 || c == 0x7F) return CharCategory.None    // 控制字符
-        if (c == 0x20 || c == 0x3000) return CharCategory.None // 半角/全角空格
-        // Han：CJK 基本区、扩展区和兼容表意文字。
-        if (c in 0x4E00..0x9FFF) return CharCategory.Han
-        if (c in 0x3400..0x4DBF) return CharCategory.Han
-        if (c in 0x20000..0x2A6DF) return CharCategory.Han
-        if (c in 0x2A700..0x2EE5F) return CharCategory.Han
-        if (c in 0x2F800..0x2FA1F || c in 0x30000..0x323AF) return CharCategory.Han
-        if (c in 0xF900..0xFAFF) return CharCategory.Han
-        // Alpha：英文字母 + 数字
-        if (c in 'A'.code..'Z'.code) return CharCategory.Alpha
-        if (c in 'a'.code..'z'.code) return CharCategory.Alpha
-        if (c in '0'.code..'9'.code) return CharCategory.Alpha
-        // Symbol：符号/标点
-        if (c in 0x21..0x7E) return CharCategory.Symbol       // ASCII 非字母（数字/标点）
-        if (c in 0x3001..0x303F) return CharCategory.Symbol   // 全角标点（，。！？、…）
-        if (c in 0xFF01..0xFF5E) return CharCategory.Symbol   // 全角 ASCII
-        if (c in 0x2000..0x2FFF) return CharCategory.Symbol   // 常用符号（→★№ 等）
-        return CharCategory.None
-    }
-
     /** Drop all visual state at the editor and window boundaries. */
     fun clear() {
         if (scheduledFrameAt != NO_FRAME) {
@@ -1233,7 +1066,6 @@ class KeyEffectView @JvmOverloads constructor(
             scheduledFrameAt = NO_FRAME
         }
         batches.clear()
-        landedBatches.clear()
         lastHitX = Float.NaN
         lastHitY = Float.NaN
         prevHitX = Float.NaN
@@ -1284,9 +1116,5 @@ class KeyEffectView @JvmOverloads constructor(
         private val GOLD_LIGHT = 0xFFFFE9A8.toInt()
         private val MANE = 0xFFFF7A2F.toInt()
         private val PUPIL = 0xFF6B1F0E.toInt()
-        private const val LANDED_LIFE_MS = 1200L
-        private const val MAX_LANDED_BATCHES = 4
-        private const val MAX_LANDED_GLYPHS = 16
-        private const val MAX_LANDED_SCAN = 512
     }
 }

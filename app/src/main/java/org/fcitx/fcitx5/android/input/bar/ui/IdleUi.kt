@@ -6,9 +6,6 @@ package org.fcitx.fcitx5.android.input.bar.ui
 
 import android.content.Context
 import android.graphics.drawable.Drawable
-import android.transition.Slide
-import android.transition.TransitionManager
-import android.transition.TransitionSet
 import android.view.View
 import android.view.Gravity
 import android.view.animation.AlphaAnimation
@@ -26,13 +23,10 @@ import org.fcitx.fcitx5.android.input.bar.KawaiiBarComponent
 import org.fcitx.fcitx5.android.input.bar.ui.idle.ButtonsBarUi
 import org.fcitx.fcitx5.android.input.bar.ui.idle.ClipboardSuggestionUi
 import org.fcitx.fcitx5.android.input.bar.ui.idle.InlineSuggestionsUi
-import org.fcitx.fcitx5.android.input.bar.ui.idle.NumberRow
 import org.fcitx.fcitx5.android.input.config.ButtonIconFile
 import org.fcitx.fcitx5.android.input.config.ButtonsLayoutConfig
 import org.fcitx.fcitx5.android.input.config.ConfigurableButton
 import org.fcitx.fcitx5.android.data.theme.IconThemeManager
-import org.fcitx.fcitx5.android.input.keyboard.CommonKeyActionListener
-import org.fcitx.fcitx5.android.input.popup.PopupComponent
 import splitties.dimensions.dp
 import splitties.views.dsl.constraintlayout.after
 import splitties.views.dsl.constraintlayout.before
@@ -58,15 +52,13 @@ import kotlin.math.sqrt
 class IdleUi(
     override val ctx: Context,
     private val theme: Theme,
-    private val popup: PopupComponent,
-    private val commonKeyActionListener: CommonKeyActionListener,
     private val buttonsConfig: List<ConfigurableButton> = ButtonsLayoutConfig.default().kawaiiBarButtons,
     private var toolbarToggleConfig: ConfigurableButton = ConfigurableButton("toolbar_toggle"),
     private var hideKeyboardConfig: ConfigurableButton = ConfigurableButton("hide_keyboard")
 ) : Ui {
 
     enum class State {
-        Toolbar, Clipboard, NumberRow, InlineSuggestion
+        Toolbar, Clipboard, InlineSuggestion
     }
 
     var currentState = State.Toolbar
@@ -116,10 +108,6 @@ class IdleUi(
     val buttonsUi = ButtonsBarUi(ctx, theme, buttonsConfig)
 
     val clipboardUi = ClipboardSuggestionUi(ctx, theme)
-
-    val numberRow = NumberRow(ctx, theme).apply {
-        visibility = View.GONE
-    }
 
     val inlineSuggestionsBar = InlineSuggestionsUi(ctx)
 
@@ -263,7 +251,6 @@ class IdleUi(
 
     override val root = frameLayout {
         add(idleBody, lParams(matchParent, matchParent))
-        add(numberRow, lParams(matchParent, matchParent))
     }
 
     /**
@@ -303,7 +290,7 @@ class IdleUi(
     init {
         // Keep the center strip on the initial Toolbar page: updateState() only runs on an
         // actual state transition, so without this sync a freshly created bar that never
-        // transitions (no clipboard hint, no password field, no number row) keeps showing
+        // transitions (no clipboard hint or inline suggestion) keeps showing
         // the animator's default child while the fixed left/right buttons stay visible —
         // exactly the intermittent "center toolbar missing" report.
         applyCenterVisibility()
@@ -519,10 +506,6 @@ class IdleUi(
         if (voiceStatusBar.visibility == View.GONE) return
         stopVoiceWave()
         voiceStatusBar.visibility = View.GONE
-        if (currentState == State.NumberRow) {
-            numberRow.keyActionListener = commonKeyActionListener.listener
-            numberRow.popupActionListener = popup.listener
-        }
         applyCenterVisibility()
     }
 
@@ -530,45 +513,19 @@ class IdleUi(
         when (state) {
             State.Toolbar -> animator.displayedChild = 0
             State.Clipboard -> animator.displayedChild = 1
-            State.NumberRow -> {}
             State.InlineSuggestion -> animator.displayedChild = 2
         }
     }
 
-    /**
-     * Single owner of the center strip's contents.
-     *
-     * The strip shows exactly one of the voice status, the number row, or the page selected by
-     * [currentState]. Deriving all three views' visibility in one place keeps every path — voice
-     * status, password number row, clipboard page, extended windows — from leaving the
-     * strip on a page that draws nothing while the fixed edge buttons stay visible.
-     */
+    // Voice and text processing temporarily take precedence over the selected page.
     private fun applyCenterVisibility() {
         displayContentForState(currentState)
         textProcessingStatusBar.visibility = if (textProcessingStatusVisible && voiceStatusBar.visibility != View.VISIBLE) {
             View.VISIBLE
         } else View.GONE
-        if (voiceStatusBar.visibility == View.VISIBLE) {
-            animator.visibility = View.GONE
-            idleBody.visibility = View.VISIBLE
-            numberRow.visibility = View.GONE
-            return
-        }
-        voiceStatusBar.visibility = View.GONE
-        if (textProcessingStatusBar.visibility == View.VISIBLE) {
-            animator.visibility = View.GONE
-            idleBody.visibility = View.VISIBLE
-            numberRow.visibility = View.GONE
-            return
-        }
-        animator.visibility = View.VISIBLE
-        if (currentState == State.NumberRow) {
-            idleBody.visibility = View.GONE
-            numberRow.visibility = View.VISIBLE
-        } else {
-            idleBody.visibility = View.VISIBLE
-            numberRow.visibility = View.GONE
-        }
+        animator.visibility = if (voiceStatusBar.visibility == View.VISIBLE || textProcessingStatusVisible) {
+            View.GONE
+        } else View.VISIBLE
     }
 
     private fun startVoiceWave() {
@@ -591,19 +548,6 @@ class IdleUi(
         animator.outAnimation = outAnimation
     }
 
-    private fun enableSlideTransition(inTarget: View, outTarget: View, inGravity: Int, outGravity: Int) {
-        val slideIn = Slide(inGravity).apply { duration = 200L }
-        val slideOut = Slide(outGravity).apply { duration = 200L }
-        slideIn.addTarget(inTarget)
-        slideOut.addTarget(outTarget)
-        val set = TransitionSet().apply {
-            ordering = TransitionSet.ORDERING_TOGETHER
-            addTransition(slideIn)
-            addTransition(slideOut)
-        }
-        TransitionManager.beginDelayedTransition(root, set)
-    }
-
     fun updateState(state: State, fromUser: Boolean = false) {
         Timber.d("Switch idle ui to $state")
         if (voiceStatusBar.visibility == View.VISIBLE || textProcessingStatusVisible) {
@@ -619,29 +563,11 @@ class IdleUi(
         if (
             !fromUser ||
             disableAnimation ||
-            (state == State.InlineSuggestion || currentState == State.InlineSuggestion) ||
-            (state == State.NumberRow || currentState == State.NumberRow)
+            state == State.InlineSuggestion || currentState == State.InlineSuggestion
         ) {
             clearAnimation()
         } else {
             setAnimation()
-        }
-        // Publish the target page before the slide transition is captured, so the transition
-        // only animates the number row sliding in/out.
-        displayContentForState(state)
-        if (state == State.NumberRow) {
-            numberRow.keyActionListener = commonKeyActionListener.listener
-            numberRow.popupActionListener = popup.listener
-            if (fromUser && !disableAnimation) {
-                enableSlideTransition(numberRow, idleBody, Gravity.END, Gravity.START)
-            }
-        } else if (currentState == State.NumberRow) {
-            if (fromUser && !disableAnimation) {
-                enableSlideTransition(idleBody, numberRow, Gravity.START, Gravity.END)
-            }
-            numberRow.keyActionListener = null
-            numberRow.popupActionListener = null
-            popup.dismissAll()
         }
         currentState = state
         applyCenterVisibility()

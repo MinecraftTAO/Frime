@@ -187,7 +187,6 @@ object SettingsSearchIndex {
         R.string.toolbar_height_percent to "toolbar_height_percent",
         R.string.toolbar_candidate_animation to "toolbar_candidate_animation",
         R.string.inline_suggestions to "inline_suggestions",
-        R.string.toolbar_num_row_on_password to "toolbar_num_row_on_password",
 
         /* 键盘 · 候选栏样式 */
         R.string.horizontal_candidate_style to "horizontal_candidate_style",
@@ -281,7 +280,6 @@ object SettingsSearchIndex {
         R.string.punctuation_position to "punctuation_position",
         R.string.navbar_background to "navbar_background",
         R.string.follow_system_day_night_theme to "follow_system_dark_mode",
-        R.string.random_theme_on_show to "random_theme_on_show",
         R.string.light_mode_theme to "light_mode_theme",
         R.string.dark_mode_theme to "dark_mode_theme"
     )
@@ -648,34 +646,6 @@ object SettingsSearchIndex {
             route = SettingsRoute.Theme, preferenceKey = "key_effect_custom_color",
         ),
         SettingsSearchEntry(
-            R.string.landed_effect_enable, P_THEME, listOf("落字", "上屏特效"),
-            route = SettingsRoute.Theme, preferenceKey = "landed_effect_enabled",
-        ),
-        SettingsSearchEntry(
-            R.string.landed_effect_direction, P_THEME, listOf("落字", "上屏特效"),
-            route = SettingsRoute.Theme, preferenceKey = "landed_effect_direction",
-        ),
-        SettingsSearchEntry(
-            R.string.landed_effect_size, P_THEME, listOf("落字", "上屏特效"),
-            route = SettingsRoute.Theme, preferenceKey = "landed_effect_size",
-        ),
-        SettingsSearchEntry(
-            R.string.landed_effect_speed, P_THEME, listOf("落字", "上屏特效"),
-            route = SettingsRoute.Theme, preferenceKey = "landed_effect_speed",
-        ),
-        SettingsSearchEntry(
-            R.string.landed_allow_han, P_THEME, listOf("落字", "上屏特效"),
-            route = SettingsRoute.Theme, preferenceKey = "landed_allow_han",
-        ),
-        SettingsSearchEntry(
-            R.string.landed_allow_alpha, P_THEME, listOf("落字", "上屏特效"),
-            route = SettingsRoute.Theme, preferenceKey = "landed_allow_alpha",
-        ),
-        SettingsSearchEntry(
-            R.string.landed_allow_symbol, P_THEME, listOf("落字", "上屏特效"),
-            route = SettingsRoute.Theme, preferenceKey = "landed_allow_symbol",
-        ),
-        SettingsSearchEntry(
             R.string.wide_key_face_icons, P_THEME,
             listOf("wide key icons", "svg", "iconSlot", "宽图标", "键面图标", "双字母"),
             route = SettingsRoute.Theme
@@ -711,11 +681,6 @@ object SettingsSearchIndex {
         SettingsSearchEntry(
             R.string.navbar_background, P_THEME,
             listOf("navbar", "导航栏", "daohanglan"),
-            route = SettingsRoute.Theme
-        ),
-        SettingsSearchEntry(
-            R.string.random_theme_on_show, P_THEME,
-            listOf("随机选主题", "随机换肤", "皮肤库", "random theme on show"),
             route = SettingsRoute.Theme
         ),
         SettingsSearchEntry(
@@ -909,11 +874,6 @@ object SettingsSearchIndex {
         SettingsSearchEntry(
             R.string.inline_suggestions, P_KEYBOARD,
             listOf("suggestion", "自动填充", "内嵌建议", "联想"),
-            route = keyboard(TOOLBAR)
-        ),
-        SettingsSearchEntry(
-            R.string.toolbar_num_row_on_password, P_KEYBOARD,
-            listOf("password", "密码", "mima", "数字行"),
             route = keyboard(TOOLBAR)
         ),
         // 用户想"让工具栏更高/按钮更大"时会来搜这些词。

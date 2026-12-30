@@ -18,7 +18,6 @@ import org.fcitx.fcitx5.android.data.prefs.ManagedPreferenceCategory
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreferenceEnum
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreferenceUi
 import org.fcitx.fcitx5.android.input.keyboard.KeyEffectStyle
-import org.fcitx.fcitx5.android.input.keyboard.LandedDirection
 
 class ThemePrefs(sharedPreferences: SharedPreferences) :
     ManagedPreferenceCategory(R.string.theme, sharedPreferences) {
@@ -190,60 +189,10 @@ class ThemePrefs(sharedPreferences: SharedPreferences) :
         }.registerUi()
     }
 
-    // 「落字」上屏特效：文字上屏时逐字飘散，默认关闭。
-    val landedEffectEnabled = switch(R.string.landed_effect_enable, "landed_effect_enabled", false)
-
-    val landedEffectDirection = enumList(
-        R.string.landed_effect_direction,
-        "landed_effect_direction",
-        LandedDirection.UP,
-        enableUiOn = { landedEffectEnabled.getValue() }
-    )
-
-    // 落字字号：相对基准字号的百分比。基准为键盘高度的 11%。
-    val landedEffectSize = int(
-        R.string.landed_effect_size,
-        "landed_effect_size",
-        100,
-        40,
-        200,
-        "%",
-        10,
-        enableUiOn = { landedEffectEnabled.getValue() }
-    )
-
-    // 落字速度：100% 为基准，倍率越大，播放时间越短。
-    val landedEffectSpeed = int(
-        R.string.landed_effect_speed,
-        "landed_effect_speed",
-        100,
-        30,
-        300,
-        "%",
-        10,
-        enableUiOn = { landedEffectEnabled.getValue() }
-    )
-
-    // 落字字符类别控制：三类可独立勾选。默认全开。
-    val landedAllowHan = switch(
-        R.string.landed_allow_han, "landed_allow_han", true,
-        enableUiOn = { landedEffectEnabled.getValue() }
-    )
-    val landedAllowAlpha = switch(
-        R.string.landed_allow_alpha, "landed_allow_alpha", true,
-        enableUiOn = { landedEffectEnabled.getValue() }
-    )
-    val landedAllowSymbol = switch(
-        R.string.landed_allow_symbol, "landed_allow_symbol", true,
-        enableUiOn = { landedEffectEnabled.getValue() }
-    )
-
-    // InputView reads these when emitting a hit or an accepted commit.
+    // InputView reads these when emitting a key hit.
     val typingEffectPrefNames = setOf(
         keyEffectEnabled.key, keyEffectStyle.key, keyEffectSpeed.key, keyEffectDensity.key,
         keyEffectCustomColorEnabled.key, keyEffectCustomColor.key,
-        landedEffectEnabled.key, landedEffectDirection.key, landedEffectSize.key, landedEffectSpeed.key,
-        landedAllowHan.key, landedAllowAlpha.key, landedAllowSymbol.key,
     )
 
     val moveMainTextForAltLabel = switch(
@@ -419,17 +368,6 @@ class ThemePrefs(sharedPreferences: SharedPreferences) :
         "follow_system_dark_mode",
         true,
         summary = R.string.follow_system_day_night_theme_summary
-    )
-
-    /**
-     * 每次键盘升起时从主题库随机挑一个主题设为当前主题。
-     * 与「随机主题」（随机生成配色）无关，这里只是在**已有**主题之间轮换。
-     */
-    val randomThemeOnShow = switch(
-        R.string.random_theme_on_show,
-        "random_theme_on_show",
-        false,
-        summary = R.string.random_theme_on_show_summary
     )
 
     /** 关闭跟随系统夜间模式时保留的固定亮暗选择。 */

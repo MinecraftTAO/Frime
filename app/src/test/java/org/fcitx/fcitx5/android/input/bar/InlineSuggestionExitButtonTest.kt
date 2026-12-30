@@ -8,8 +8,6 @@ import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.prefs.SplitKeyboardStateManager
 import org.fcitx.fcitx5.android.data.theme.ThemePreset
 import org.fcitx.fcitx5.android.input.bar.ui.IdleUi
-import org.fcitx.fcitx5.android.input.keyboard.CommonKeyActionListener
-import org.fcitx.fcitx5.android.input.popup.PopupComponent
 import org.fcitx.fcitx5.android.ui.common.SettingsUiActivity
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorApplicationShadow
 import org.junit.Assert.assertEquals
@@ -39,8 +37,6 @@ class InlineSuggestionExitButtonTest {
             val ui = IdleUi(
                 activity,
                 ThemePreset.PixelLight,
-                PopupComponent(),
-                CommonKeyActionListener(),
                 buttonsConfig = emptyList()
             )
             activity.setContentView(ui.root)

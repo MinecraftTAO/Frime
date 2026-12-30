@@ -605,7 +605,7 @@ abstract class BaseKeyboard(
     private lateinit var keyRows: List<ConstraintLayout>
     private var keyboardWaterRippleView: KeyboardWaterRippleView? = null
     private val spreadRippleRequest: (KeyView, Float, Float) -> Unit = { key, _, _ -> requestKeyRipple(key) }
-    // 「按键特效 / 落字特效」绘制层。无条件创建：键盘实例由 KeyboardWindow 缓存复用，
+    // 「按键特效」绘制层。无条件创建：键盘实例由 KeyboardWindow 缓存复用，
     // reloadLayout() 只在首次创建时跑一次，开关状态改为在触发时实时读偏好（见 refreshEffectPrefs）。
     private val keyEffectRequest: (View) -> Unit = { key ->
         if (ThemeManager.prefs.keyEffectEnabled.getValue()) getService()?.inputView?.showKeyEffect(key)
@@ -2192,7 +2192,7 @@ abstract class BaseKeyboard(
 
     private fun bindKeyDecorations(key: KeyView) {
         key.onWaterRippleRequest = if (keyboardWaterRippleView != null) spreadRippleRequest else null
-        // 按键特效与落字特效和水波纹互不影响：水波纹开关关掉时打字特效照常工作。
+        // 按键特效和水波纹互不影响：水波纹开关关掉时打字特效照常工作。
         key.onKeyEffectRequest = keyEffectRequest
     }
 
@@ -2423,7 +2423,6 @@ abstract class BaseKeyboard(
         val (activeDef, resolvedAppearance) = resolveComposeActiveDef(def)
         val activeAppearance = appearanceOverride ?: resolvedAppearance
         return when (activeAppearance) {
-            is KeyDef.Appearance.ToolbarText -> ToolbarTextKeyView(context, theme, activeAppearance, horizontalGapScale)
             is KeyDef.Appearance.AltText -> AltTextKeyView(
                 context, theme, activeAppearance, horizontalGapScale, activeDef.effectiveIconSlot,
                 letterIconSlots = activeDef.effectiveLetterIconSlots,
@@ -2807,15 +2806,13 @@ abstract class BaseKeyboard(
 
     private fun isAppearanceCompatible(view: KeyView, appearance: KeyDef.Appearance): Boolean {
         return when (view) {
-            is ToolbarTextKeyView -> appearance is KeyDef.Appearance.ToolbarText
             is AltTextKeyView -> appearance is KeyDef.Appearance.AltText
             is ImageAltTextKeyView -> appearance is KeyDef.Appearance.ImageAltText
             is ImageTextKeyView -> appearance is KeyDef.Appearance.ImageText
             is ImageKeyView -> appearance is KeyDef.Appearance.Image
             is TextKeyView -> appearance is KeyDef.Appearance.Text &&
                     appearance !is KeyDef.Appearance.AltText &&
-                    appearance !is KeyDef.Appearance.ImageText &&
-                    appearance !is KeyDef.Appearance.ToolbarText
+                    appearance !is KeyDef.Appearance.ImageText
             else -> false
         }
     }
@@ -2913,9 +2910,6 @@ abstract class BaseKeyboard(
         val sourceText = source as? KeyDef.Appearance.Text ?: return this
         val directionalLabels = directionalSwipeLabels
         return when (this) {
-            // ToolbarText must never be rebuilt as plain Text: that would drop it back into
-            // the text-scale pipeline and can shrink toolbar digits to invisibility.
-            is KeyDef.Appearance.ToolbarText -> this
             is KeyDef.Appearance.AltText -> KeyDef.Appearance.AltText(
                 displayText = displayText,
                 altText = altText,
@@ -2983,8 +2977,6 @@ abstract class BaseKeyboard(
     }
 
     private fun KeyDef.Appearance.withIdentityFrom(source: KeyDef.Appearance): KeyDef.Appearance = when (this) {
-        // See withTextMetricsFrom: never flatten ToolbarText into plain Text.
-        is KeyDef.Appearance.ToolbarText -> this
         is KeyDef.Appearance.AltText -> KeyDef.Appearance.AltText(
             displayText = displayText,
             altText = altText,
@@ -3088,8 +3080,6 @@ abstract class BaseKeyboard(
     }
 
     private fun KeyDef.Appearance.withColorsFrom(source: KeyDef.Appearance): KeyDef.Appearance = when (this) {
-        // See withTextMetricsFrom: never flatten ToolbarText into plain Text.
-        is KeyDef.Appearance.ToolbarText -> this
         is KeyDef.Appearance.AltText -> KeyDef.Appearance.AltText(
             displayText = displayText,
             altText = altText,
@@ -3217,9 +3207,6 @@ abstract class BaseKeyboard(
                 view.mainText.text = appearance.displayText
                 view.img.setImageResource(appearance.src)
                 view.reapplyIconThemeOverride()
-            }
-            is ToolbarTextKeyView -> if (appearance is KeyDef.Appearance.ToolbarText) {
-                view.label.text = appearance.displayText
             }
             is IconTextKeyView -> if (appearance is KeyDef.Appearance.Text) {
                 view.mainText.text = appearance.displayText

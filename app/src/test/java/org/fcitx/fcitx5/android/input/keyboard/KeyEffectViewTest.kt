@@ -52,9 +52,8 @@ class KeyEffectViewTest {
                 looper.idleFor(Duration.ofMillis(200))
                 assertEquals(lastFrame, ReflectionHelpers.getField<Long>(batch, "lastMoveAt"))
 
-                view.onCommitText("字")
-                assertEquals(0L, nextFrame())
                 view.onKeyHit(260f, 100f, 48f, 48f)
+                assertEquals(0L, nextFrame())
                 looper.idleFor(Duration.ofMillis(240))
                 assertTrue(ReflectionHelpers.getField<Float>(batch, "headDist") > 160f)
                 looper.idleFor(Duration.ofSeconds(3))
@@ -66,7 +65,7 @@ class KeyEffectViewTest {
     }
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun renderedRippleAndLandedTextMultiplyTheSelectedAlphaByTheFade() {
+    fun renderedRippleMultipliesTheSelectedAlphaByTheFade() {
         fun maxPixelAlpha(view: KeyEffectView): Int {
             val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
             view.draw(Canvas(bitmap))
@@ -80,33 +79,12 @@ class KeyEffectViewTest {
                 style = KeyEffectStyle.RIPPLE
                 accentColor = Color.argb(alpha, 20, 110, 180)
             }
-            val landed = effectView().apply { accentColor = key.accentColor }
             key.onKeyHit(150f, 80f, 100f, 64f)
-            landed.onCommitText("字")
             ShadowSystemClock.advanceBy(Duration.ofMillis(180))
-            // The ring is 1/4 through its fade, and the glyph has reached full intensity.
+            // The ring is 1/4 through its fade.
             val expectedRing = (191 * alpha + 127) / 255
             assertTrue("Ripple alpha for $alpha", abs(maxPixelAlpha(key) - expectedRing) <= 1)
-            assertTrue("Landed alpha for $alpha", abs(maxPixelAlpha(landed) - alpha) <= 1)
         }
-    }
-
-    @Test fun supplementaryHanStaysOneGlyphAndLongPastesAreBounded() {
-        val view = effectView().apply {
-            landedAllowAlpha = false
-            landedAllowSymbol = false
-        }
-        view.onCommitText("a!𠮷")
-        val batches = ReflectionHelpers.getField<ArrayDeque<Any>>(view, "landedBatches")
-        val glyph = ReflectionHelpers.getField<List<Any>>(batches.single(), "particles").single()
-        assertEquals("𠮷", ReflectionHelpers.getField<String>(glyph, "glyph"))
-
-        repeat(10) { view.onCommitText("汉".repeat(3000)) }
-        assertEquals(4, batches.size)
-        assertEquals(64, batches.sumOf { ReflectionHelpers.getField<List<Any>>(it, "particles").size })
-        view.clear()
-        view.onCommitText(" ".repeat(600) + "汉")
-        assertTrue(batches.isEmpty())
     }
 
     @Test fun continuousTrailKeepsOnlyBoundedAndAlignedSegments() {

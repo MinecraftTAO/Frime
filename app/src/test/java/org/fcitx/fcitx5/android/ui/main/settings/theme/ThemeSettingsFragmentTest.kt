@@ -108,7 +108,7 @@ class ThemeSettingsFragmentTest {
                 val screen = fragment.preferenceScreen
                 val groups = (0 until screen.preferenceCount).map(screen::getPreference)
                     .filterIsInstance<PreferenceCategory>()
-                assertEquals(8, groups.size)
+                assertEquals(7, groups.size)
                 val groupedKeys = groups.flatMap { category ->
                     (0 until category.preferenceCount).map { category.getPreference(it).key }
                 }
@@ -132,7 +132,7 @@ class ThemeSettingsFragmentTest {
     fun searchScrollsTheOuterThemeViewportToTheGroupedRow() {
         Robolectric.buildActivity(HostActivity::class.java).setup().use { controller ->
             val activity = controller.get()
-            val key = ThemeManager.prefs.landedAllowSymbol.key
+            val key = ThemeManager.prefs.keyEffectCustomColor.key
             val viewModel = ViewModelProvider(activity)[MainViewModel::class.java]
             viewModel.requestPreferenceScroll(key)
             val fragment = activity.attachSettings()
@@ -171,9 +171,7 @@ class ThemeSettingsFragmentTest {
         try {
             with(prefs) {
                 listOf(keyEffectEnabled, keyEffectStyle, keyEffectSpeed, keyEffectDensity,
-                    keyEffectCustomColorEnabled, keyEffectCustomColor, landedEffectEnabled,
-                    landedEffectDirection, landedEffectSize, landedEffectSpeed,
-                    landedAllowHan, landedAllowAlpha, landedAllowSymbol).forEach { route.onChange(it.key) }
+                    keyEffectCustomColorEnabled, keyEffectCustomColor).forEach { route.onChange(it.key) }
             }
             shadowOf(Looper.getMainLooper()).idle()
             assertEquals(0, notifications)
