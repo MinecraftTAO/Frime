@@ -12,13 +12,12 @@ import android.os.Parcel
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.view.menu.MenuBuilder
+import androidx.preference.PreferenceManager
 import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.data.BundledPresets
-import org.fcitx.fcitx5.android.input.config.ConfigProviders
 import org.fcitx.fcitx5.android.input.config.UserConfigFiles
-import org.fcitx.fcitx5.android.input.font.FontProviders
 import org.fcitx.fcitx5.android.input.keyboard.MacroStep
-import org.fcitx.fcitx5.android.ui.main.settings.behavior.FontsetEditorActivity
+import org.fcitx.fcitx5.android.ui.main.settings.behavior.FontSizeActivity
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.PopupEditorActivity
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.dialog.MacroEditorDialogFragment
 import org.fcitx.fcitx5.android.utils.FileUtil
@@ -194,64 +193,45 @@ class StandaloneEditorDraftTest {
     }
 
     @Test fun fractionalFontSizesAreShownAndKeptWhenTheSliderIsUntouched() {
-        assertEquals("10.67", FontsetEditorActivity.formatFontSize(10.67f))
-        assertEquals("20", FontsetEditorActivity.formatFontSize(20f))
-        assertEquals("12.5", FontsetEditorActivity.formatFontSize(12.5f))
-        val editor = Robolectric.buildActivity(FontsetEditorActivity::class.java).setup()
+        assertEquals("10.67", FontSizeActivity.formatFontSize(10.67f))
+        assertEquals("20", FontSizeActivity.formatFontSize(20f))
+        assertEquals("12.5", FontSizeActivity.formatFontSize(12.5f))
+        val editor = Robolectric.buildActivity(FontSizeActivity::class.java).setup()
         try {
-            val views: Map<String, TextView> = ReflectionHelpers.getField(editor.get(), "fontSizeViews")
-            val sizes: Map<String, Float> = ReflectionHelpers.getField(editor.get(), "selectedFontSizes")
-            val label = views.getValue("key_alt_font")
-            assertEquals("10.67 sp", label.text.toString())
+            val activity = editor.get()
+            val prefs = PreferenceManager.getDefaultSharedPreferences(activity.application)
+            val label = requireNotNull(activity.window.decorView.findViewWithTag<TextView>("key_alt_font"))
+            assertTrue(label.text.endsWith("10.67 sp"))
             label.performClick()
             val dialog = ShadowDialog.getLatestDialog() as AlertDialog
             dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
             shadowOf(Looper.getMainLooper()).idle()
-            assertEquals(10.67f, sizes.getValue("key_alt_font"), 0f)
-            assertEquals("10.67 sp", label.text.toString())
-            val menu = MenuBuilder(editor.get())
-            editor.get().onCreateOptionsMenu(menu)
-            assertFalse(menu.getItem(0).isEnabled)
+            assertFalse(prefs.contains("key_alt_font_size"))
+            assertTrue(label.text.endsWith("10.67 sp"))
         } finally { finish(editor) }
     }
 
-    @Test fun nonFiniteSavedFontSizeFallsBackToTheDefault() {
-        val provider = ConfigProviders.provider
-        val config = requireNotNull(provider.fontsetFile())
-        val previous = config.takeIf { it.isFile }?.readBytes()
-        provider.writeFontsetPathMap(mapOf("key_alt_font_size" to listOf("NaN"))).getOrThrow()
+    @Test fun invalidSizeFallsBackAndResetOnlyClearsTheSelectedRole() {
+        val controller = Robolectric.buildActivity(FontSizeActivity::class.java)
+        val prefs = PreferenceManager.getDefaultSharedPreferences(controller.get().application)
+        prefs.edit().putFloat("key_alt_font_size", Float.NaN).putFloat("key_main_font_size", 33f).apply()
         try {
-            assertFalse(FontProviders.hasCustomFontSizes())
-            assertNull(FontProviders.parseConfiguredSize("Infinity"))
-            assertNull(FontProviders.parseConfiguredSize("-Infinity"))
-            assertEquals(72f, FontProviders.parseConfiguredSize("99"))
-
-            val editor = Robolectric.buildActivity(FontsetEditorActivity::class.java).setup()
-            try {
-                val views: Map<String, TextView> = ReflectionHelpers.getField(editor.get(), "fontSizeViews")
-                val sizes: Map<String, Float> = ReflectionHelpers.getField(editor.get(), "selectedFontSizes")
-                assertEquals(10.67f, sizes.getValue("key_alt_font"), 0f)
-                assertEquals("10.67 sp", views.getValue("key_alt_font").text.toString())
-            } finally { finish(editor) }
+            val root = controller.setup().get().window.decorView
+            val alt = requireNotNull(root.findViewWithTag<TextView>("key_alt_font"))
+            val main = requireNotNull(root.findViewWithTag<TextView>("key_main_font"))
+            assertTrue(alt.text.endsWith("10.67 sp"))
+            assertTrue(main.text.endsWith("33 sp"))
+            main.performClick()
+            val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+            dialog.getButton(DialogInterface.BUTTON_NEUTRAL).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(main.text.endsWith("23 sp"))
+            assertFalse(prefs.contains("key_main_font_size"))
+            assertTrue(prefs.getFloat("key_alt_font_size", 0f).isNaN())
         } finally {
-            if (previous == null) config.delete() else config.writeBytes(previous)
+            prefs.edit().remove("key_alt_font_size").remove("key_main_font_size").apply()
+            finish(controller)
         }
-    }
-
-    @Test fun fontSelectionsSizesAndDirtySaveButtonSurviveAParcelRoundTrip() {
-        val first = Robolectric.buildActivity(FontsetEditorActivity::class.java).setup()
-        val fonts: MutableMap<String, MutableList<String>> = ReflectionHelpers.getField(first.get(), "selectedFonts")
-        val sizes: MutableMap<String, Float> = ReflectionHelpers.getField(first.get(), "selectedFontSizes")
-        fonts["key_main_font"] = mutableListOf("first.ttf", "second.ttf"); sizes["key_main_font"] = 33f
-        val second = Robolectric.buildActivity(FontsetEditorActivity::class.java).setup(state(first))
-        try {
-            val restored: Map<String, List<String>> = ReflectionHelpers.getField(second.get(), "selectedFonts")
-            val restoredSizes: Map<String, Float> = ReflectionHelpers.getField(second.get(), "selectedFontSizes")
-            assertEquals(listOf("first.ttf", "second.ttf"), restored["key_main_font"])
-            assertEquals(33f, restoredSizes["key_main_font"])
-            val menu = MenuBuilder(second.get()); second.get().onCreateOptionsMenu(menu)
-            assertTrue(menu.getItem(0).isEnabled)
-        } finally { finish(second) }
     }
 
     @Test fun malformedDraftsFallBackToOriginalDataWithoutBecomingDirty() {

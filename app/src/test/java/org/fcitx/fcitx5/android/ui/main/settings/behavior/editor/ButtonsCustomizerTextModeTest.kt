@@ -93,10 +93,7 @@ class ButtonsCustomizerTextModeTest {
             override fun textKeyboardLayoutFile(): File? = null
             override fun textKeyboardLayoutJson() = JsonObject(emptyMap())
             override fun popupPresetFile(): File? = null
-            override fun fontsetFile(): File? = null
             override fun buttonsLayoutConfigFile() = file
-            override fun writeFontsetPathMap(pathMap: Map<String, List<String>>): Result<File> =
-                Result.failure(UnsupportedOperationException())
         }
     }
 

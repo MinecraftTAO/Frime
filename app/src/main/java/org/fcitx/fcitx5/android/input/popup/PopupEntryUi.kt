@@ -32,7 +32,6 @@ class PopupEntryUi(override val ctx: Context, theme: Theme, tipHeight: Int, radi
 
     private val textView = view(::AutoScaleTextView) {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, resolveConfiguredFontSize())
-        setFontTypeFace("popup_key_font")
         scaleMode = AutoScaleTextView.Mode.Proportional
         gravity = gravityCenter
         setPadding(dp(4), 0, dp(4), 0)
@@ -44,7 +43,7 @@ class PopupEntryUi(override val ctx: Context, theme: Theme, tipHeight: Int, radi
 
     /**
      * [PopupComponent] 把这些气泡放进 `freeEntryUi` 池里循环复用（[PopupComponent.showPopup]
-     * 命中池就不重建），所以构造期读一次 `popup_key_font` 的字号/字体是不够的：改完「字体设定」
+     * 命中池就不重建），所以构造期读一次 `popup_key_font` 的字号是不够的：改完「字体大小」
      * 后，被复用的旧实例会一直按旧字号显示。这里在每次真正显示时按字体数据版本号补一次刷新。
      */
     private var appliedFontGeneration = FontProviders.fontGeneration
@@ -54,7 +53,6 @@ class PopupEntryUi(override val ctx: Context, theme: Theme, tipHeight: Int, radi
         if (generation == appliedFontGeneration) return
         appliedFontGeneration = generation
         textView.setTextSize(TypedValue.COMPLEX_UNIT_SP, resolveConfiguredFontSize())
-        textView.setFontTypeFace("popup_key_font")
     }
 
     override val root = frameLayout {

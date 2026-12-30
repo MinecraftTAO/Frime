@@ -127,14 +127,14 @@ class CandidateIndexBadgeTest {
             adapter.setCandidateIndexBadgeEnabled(true)
             for (number in NUMBERS) {
                 adapter.onBindViewHolder(holder, number - 1)
-                fixInstanceFonts(holder.ui)
+                fixInstanceSizes(holder.ui)
                 layout(holder.ui)
                 assertBadgeLayout(holder.ui, number.toString(), CandidateIndexBadgePosition.TopLeft)
             }
             for (position in CandidateIndexBadgePosition.entries) {
                 adapter.setCandidateIndexBadgePosition(position)
                 adapter.onBindViewHolder(holder, 9)
-                fixInstanceFonts(holder.ui)
+                fixInstanceSizes(holder.ui)
                 layout(holder.ui)
                 assertBadgeLayout(holder.ui, "10", position)
             }
@@ -150,22 +150,19 @@ class CandidateIndexBadgeTest {
         return CandidateItemUi(
             context,
             ThemePreset.MaterialLight,
-            Typeface.MONOSPACE,
-            Typeface.MONOSPACE,
         ).also { ui ->
             ui.root.minimumWidth = context.dp(40)
             ui.configureHighlightSpacing(context.dp(4), context.dp(8))
             ui.setHorizontalOverflowEnabled(enableOverflow)
             ui.updateCandidate(candidate)
-            fixInstanceFonts(ui)
+            fixInstanceSizes(ui)
         }
     }
 
-    private fun fixInstanceFonts(ui: CandidateItemUi) {
+    private fun fixInstanceSizes(ui: CandidateItemUi) {
         ui.root.longPressEnabled = false
         ui.root.layoutDirection = View.LAYOUT_DIRECTION_LTR
         val text = text(ui)
-        text.typeface = Typeface.MONOSPACE
         text.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
         val styled = SpannableString(text.text)
         for (span in styled.getSpans(0, styled.length, AbsoluteSizeSpan::class.java)) {
@@ -176,7 +173,6 @@ class CandidateIndexBadgeTest {
             styled.setSpan(AbsoluteSizeSpan(sp(12f).roundToInt(), false), start, end, flags)
         }
         text.text = styled
-        badge(ui).typeface = Typeface.MONOSPACE
     }
 
     private fun layout(ui: CandidateItemUi, wrapWidth: Boolean = false) {

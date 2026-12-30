@@ -9,7 +9,6 @@ import org.fcitx.fcitx5.android.data.theme.IconThemeManager
 import org.fcitx.fcitx5.android.data.theme.ThemeFilesManager
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.data.theme.ThemePreset
-import org.fcitx.fcitx5.android.input.config.ConfigProviders
 import org.fcitx.fcitx5.android.input.config.UserConfigFiles
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorApplicationShadow
 import org.fcitx.fcitx5.android.utils.appContext
@@ -218,7 +217,7 @@ class BundledPresetsUpgradeTest {
         javaClass.getResourceAsStream("/bundled/retired-layouts/retired-untitled-icon-theme.json.gz")
     ).use { java.util.zip.GZIPInputStream(it).readBytes() }
 
-    @Test fun installedKitsUpgradeOldDefinitionsAndApplyTheirIconAndFontBindingsOnSelection() {
+    @Test fun installedKitsUpgradeOldDefinitionsAndApplyTheirIconBindingsOnSelection() {
         val ext = requireNotNull(appContext.getExternalFilesDir(null))
         val themeDir = File(ext, "theme").apply { mkdirs() }
         File(themeDir, "水彩.json").writeText(oldSkin("watercolor").replace("\n", "\r\n"))
@@ -226,15 +225,12 @@ class BundledPresetsUpgradeTest {
         repeat(2) { ReflectionHelpers.callInstanceMethod<Unit>(BundledPresets, "install") }
         ThemeManager.refreshThemes(ThemeFilesManager.listThemes())
         runBlocking { IconThemeManager.reconcileScans() }
+        assertFalse(File(ext, "fonts").exists())
         for (name in listOf("水彩", "普蓝")) {
             val kit = ThemeManager.getAllThemeFamilies().single { it.displayName == name }
             ThemeManager.selectThemeFamily(kit)
             assertEquals(name, IconThemeManager.activeTheme.name)
             assertTrue(IconThemeManager.activeTheme.icons.isNotEmpty())
-            val config = requireNotNull(UserConfigFiles.themeFontsetJson(name))
-            assertEquals(config, ConfigProviders.fontsetFile())
-            assertEquals(listOf("字体图标.otf"), ConfigProviders.readFontsetPathMapSnapshot().getOrThrow()!!.value["key_alt_font"])
-            assertArrayEquals(File("src/main/assets/bundled/fonts/字体图标.otf").readBytes(), File(config.parentFile, "字体图标.otf").readBytes())
         }
     }
 
@@ -392,7 +388,6 @@ class BundledPresetsUpgradeTest {
             "bundled/icon_themes/普蓝.json" to listOf(62181, 83553, 105328),
             "bundled/keyboard_layouts/TextKeyboardLayout.水彩.json" to listOf(30782, 29432, 34547, 35444),
             "bundled/keyboard_layouts/TextKeyboardLayout.普蓝.json" to listOf(9436, 9902, 13424),
-            "bundled/fonts/字体图标.otf" to listOf(9020)
         )
         val updated = byteArrayOf(1, 2, 3, 4)
         for ((path, sizes) in released) {

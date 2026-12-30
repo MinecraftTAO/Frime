@@ -29,8 +29,6 @@ import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.input.bar.ContinuousCornerGeometry
 import org.fcitx.fcitx5.android.input.bar.PreeditShapeDrawable
 import org.fcitx.fcitx5.android.input.font.FontProviders
-import org.fcitx.fcitx5.android.input.font.FontFaceSpans
-import org.fcitx.fcitx5.android.input.font.FontRole
 import org.fcitx.fcitx5.android.input.strokeSequenceGlyphs
 import splitties.dimensions.dp
 import splitties.views.dsl.core.Ui
@@ -60,7 +58,7 @@ open class PreeditUi(
 
     /**
      * 光标条的绘制度量取自 [upView] 的字体度量，字号一变就必须重建，
-     * 否则改完「字体设定」里的预编辑字号后，光标条还按旧字号的高度画。
+     * 否则改完「字体大小」里的预编辑字号后，光标条还按旧字号的高度画。
      */
     private var cursorSpanCache: CursorSpan? = null
 
@@ -75,7 +73,7 @@ open class PreeditUi(
      *
      * 预编辑视图只在构造时读一次 `preedit_font` 的字号与字体，而 `PreeditUi` 实例会长期
      * 存活（`PreeditComponent.ui` 与浮动候选窗的 `CandidatesView` 各持一个），所以在
-     * 「字体设定」保存后，不改字号就只能等下一个输入会话重建视图 —— 与候选栏同类的问题。
+     * 「字体大小」保存后，不改字号就只能等下一个输入会话重建视图 —— 与候选栏同类的问题。
      */
     private var appliedFontGeneration = FontProviders.fontGeneration
 
@@ -84,8 +82,6 @@ open class PreeditUi(
         // by candidate window style hooks.
         val fontSize = FontProviders.getFontSize("preedit_font", 16f)
         view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, fontSize)
-        view.typeface = FontProviders.resolveTypeface("preedit_font", view.typeface)
-        FontFaceSpans.bind(view, FontRole.Preedit, view.typeface.style)
     }
 
     private fun createTextView() = PreeditTextView(ctx).apply {
@@ -99,7 +95,7 @@ open class PreeditUi(
      * 字体数据版本号前进时重读 `preedit_font` 的字号与字体。
      *
      * 挂在 [update] 上（每次输入面板事件都会走），因为预编辑只在合成中可见：用户改完
-     * 字体设定回到键盘、打出第一个编码时，这一帧就会用上新字号，不会先按旧字号画一次。
+     * 字体大小回到键盘、打出第一个编码时，这一帧就会用上新字号，不会先按旧字号画一次。
      * 无变化时只做一次 [FontProviders.fontGeneration] 读，开销可忽略。
      */
     private fun refreshConfiguredFontIfNeeded(): Boolean {

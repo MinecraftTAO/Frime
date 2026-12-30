@@ -52,8 +52,7 @@ import org.fcitx.fcitx5.android.data.theme.ThemeFilesManager
 import org.fcitx.fcitx5.android.data.theme.ThemeKits
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.input.candidates.candidateSurface
-import org.fcitx.fcitx5.android.input.font.FontRole
-import org.fcitx.fcitx5.android.input.font.ShellFonts
+import org.fcitx.fcitx5.android.input.font.FontProviders
 import org.fcitx.fcitx5.android.ui.common.withLoadingDialog
 import org.fcitx.fcitx5.android.ui.main.SettingsPageFragment
 import org.fcitx.fcitx5.android.ui.main.withSettingsPage
@@ -1103,7 +1102,7 @@ class ThemeFragment : SettingsPageFragment() {
                 },
                 ThemeActionSheetDialog.Option(
                     title = if (secondary != null) "亮/暗双模主题集合包" else "主题集合包",
-                    subtitle = "导出为 .${ThemeBundleArchive.FILE_EXTENSION}，含主题、布局、图标、字体与音效",
+                    subtitle = "导出为 .${ThemeBundleArchive.FILE_EXTENSION}，含主题、布局、图标与音效",
                     iconRes = R.drawable.ic_baseline_extension_24,
                 ) {
                     exportAsFullBundle = true
@@ -1253,42 +1252,35 @@ internal fun bindFloatingCandidatePreview(container: LinearLayout, theme: Theme)
         ctx.getString(R.string.text_keyboard_layout_preview),
         ctx.getString(R.string.custom_theme_preview_candidate)
     )
-    val customTheme = theme as? Theme.Custom
-    org.fcitx.fcitx5.android.input.font.FontSets.withPreviewFontSet(
-        ctx,
-        customTheme?.boundFontSet,
-        null,
-    ) {
-        items.forEachIndexed { index, word ->
-            val active = index == 0
-            val labelFg = if (active) theme.genericActiveForegroundColor else theme.candidateLabelColor
-            val wordFg = if (active) theme.genericActiveForegroundColor else theme.candidateTextColor
-            val tv = TextView(ctx).apply {
-                ShellFonts.apply(this, 16f, role = FontRole.Candidate)
-                isSingleLine = true
-                setPadding(itemH, itemV, itemH, itemV)
-                text = buildSpannedString {
-                    color(labelFg) { append("${index + 1}. ") }
-                    color(wordFg) { append(word) }
-                }
-                val surface = theme.candidateSurface(hiRadius, useNinePatch)
-                if (surface != null) {
-                    background = surface
-                    isSelected = active
-                } else {
-                    background = GradientDrawable().apply {
-                        setColor(if (active) theme.genericActiveBackgroundColor else Color.TRANSPARENT)
-                        cornerRadius = hiRadius
-                    }
+    items.forEachIndexed { index, word ->
+        val active = index == 0
+        val labelFg = if (active) theme.genericActiveForegroundColor else theme.candidateLabelColor
+        val wordFg = if (active) theme.genericActiveForegroundColor else theme.candidateTextColor
+        val tv = TextView(ctx).apply {
+            textSize = FontProviders.getFontSize("cand_font", 16f)
+            isSingleLine = true
+            setPadding(itemH, itemV, itemH, itemV)
+            text = buildSpannedString {
+                color(labelFg) { append("${index + 1}. ") }
+                color(wordFg) { append(word) }
+            }
+            val surface = theme.candidateSurface(hiRadius, useNinePatch)
+            if (surface != null) {
+                background = surface
+                isSelected = active
+            } else {
+                background = GradientDrawable().apply {
+                    setColor(if (active) theme.genericActiveBackgroundColor else Color.TRANSPARENT)
+                    cornerRadius = hiRadius
                 }
             }
-            container.addView(
-                tv,
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-            )
         }
+        container.addView(
+            tv,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
     }
 }

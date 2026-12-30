@@ -3,7 +3,6 @@ package org.fcitx.fcitx5.android.input.keyboard
 
 import android.content.Context
 import android.content.res.Configuration
-import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.StateListDrawable
@@ -24,8 +23,6 @@ import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.data.theme.ThemePreset
 import org.fcitx.fcitx5.android.input.AutoScaleTextView
 import org.fcitx.fcitx5.android.input.candidates.expanded.CandidateTabActionsAdapter
-import org.fcitx.fcitx5.android.input.font.FontProviderApi
-import org.fcitx.fcitx5.android.input.font.FontProviders
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorApplicationShadow
 import org.junit.Assert.*
 import org.junit.Test
@@ -143,8 +140,6 @@ class StrokeFilterBarStyleTest {
                 assertTrue(keys.all { it.width > 0 && it.height > 0 })
                 keys.forEach { key ->
                     assertEquals(25f * ctx.resources.displayMetrics.scaledDensity, key.textSize, 0.01f)
-                    assertEquals(Typeface.MONOSPACE, key.typeface)
-                    assertEquals("key_main_font", key.fontKey)
                     assertEquals(theme.keyTextColor, key.currentTextColor)
                     assertEquals(h + if (vertical) 0 else ctx.dp(12), key.paddingLeft)
                     assertEquals(key.paddingLeft, key.paddingRight)
@@ -171,8 +166,6 @@ class StrokeFilterBarStyleTest {
         val keys = buttons(bar)
         keys.forEach { key ->
             assertEquals(21f * context.resources.displayMetrics.scaledDensity, key.textSize, 0.01f)
-            assertEquals(Typeface.SERIF, key.typeface)
-            assertEquals("preedit_font", key.fontKey)
             assertEquals(theme.keyTextColor, key.currentTextColor)
             assertEquals(context.dp(8), key.paddingLeft)
             assertEquals(context.dp(8), key.paddingRight)
@@ -194,24 +187,23 @@ class StrokeFilterBarStyleTest {
         assertEquals(1, keys.map { it.top }.distinct().size)
     }
 
-    @Test fun configuredFontsRefreshOnBindWithoutReplacingControls() = fixture {
+    @Test fun configuredSizesRefreshOnBindWithoutReplacingControls() = fixture {
         val auxiliary = StrokeFilterBar(context, theme, false, keyTextSize = 25f) {}
         val above = StrokeFilterBar(context, theme, false, StrokeFilterBar.Style.ABOVE_PREEDIT) {}
         val oldAuxiliary = buttons(auxiliary)
         val oldAbove = buttons(above)
-        installFonts(mainSize = 31f, preeditSize = 27f, main = Typeface.SERIF, preedit = Typeface.MONOSPACE)
+        androidx.preference.PreferenceManager.getDefaultSharedPreferences(FcitxApplication.getInstance().directBootAwareContext)
+            .edit().putFloat("key_main_font_size", 31f).putFloat("preedit_font_size", 27f).apply()
         listOf(auxiliary, above).forEach { it.bind(StrokeFilterState("hs", true, false, first)) }
         buttons(auxiliary).forEachIndexed { index, key ->
             assertSame(oldAuxiliary[index], key)
             assertEquals(glyphs[index], key.text.toString())
             assertEquals(31f * context.resources.displayMetrics.scaledDensity, key.textSize, 0.01f)
-            assertEquals(Typeface.SERIF, key.typeface)
         }
         buttons(above).forEachIndexed { index, key ->
             assertSame(oldAbove[index], key)
             assertEquals(glyphs[index], key.text.toString())
             assertEquals(27f * context.resources.displayMetrics.scaledDensity, key.textSize, 0.01f)
-            assertEquals(Typeface.MONOSPACE, key.typeface)
         }
     }
 
@@ -327,26 +319,15 @@ class StrokeFilterBarStyleTest {
     }
 
     private fun fixture(block: () -> Unit) {
-        val originalFonts = FontProviders.provider
+        val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(FcitxApplication.getInstance().directBootAwareContext)
+        val old = listOf("key_main_font_size", "preedit_font_size").associateWith { prefs.all[it] as? Float }
         try {
-            installFonts()
+            prefs.edit().remove("key_main_font_size").putFloat("preedit_font_size", 21f).apply()
             block()
-        } finally { FontProviders.provider = originalFonts }
-    }
-
-    private fun installFonts(
-        mainSize: Float? = null,
-        preeditSize: Float = 21f,
-        main: Typeface = Typeface.MONOSPACE,
-        preedit: Typeface = Typeface.SERIF
-    ) {
-        FontProviders.provider = object : FontProviderApi {
-            override fun clearCache() {}
-            override val fontTypefaceMap = mutableMapOf<String, Typeface?>(
-                "key_main_font" to main, "preedit_font" to preedit, "font" to Typeface.MONOSPACE)
-            override val fontSizeMap = mutableMapOf("preedit_font" to preeditSize).apply {
-                mainSize?.let { put("key_main_font", it) }
-            }
+        } finally {
+            prefs.edit().apply {
+                old.forEach { (key, value) -> if (value == null) remove(key) else putFloat(key, value) }
+            }.apply()
         }
     }
 

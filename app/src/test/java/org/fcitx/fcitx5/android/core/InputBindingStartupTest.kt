@@ -288,20 +288,26 @@ class InputBindingStartupTest {
         assertFalse(backend.canDeliverInputKey(old))
     }
 
-    @Test fun passwordOptInUsesRimeButKeepsLearningOff() = runBlocking {
-        createBackend()
-        val optIn = AppPrefs.getInstance().keyboard.allowImeInPasswordFields
-        optIn.setValue(true)
+    @Test fun legacyPasswordOptInCannotRouteKeysThroughRime() = runBlocking {
+        val prefs = FcitxApplication.getInstance().getSharedPreferences("editor-test", 0)
+        val key = "allow_ime_in_password_fields"
+        prefs.edit().putBoolean(key, true).apply()
         try {
+            createBackend()
             bind("editor", CapabilityFlags(CapabilityFlag.Password))
-
-            assertTrue("Password editors must still disable user learning", BindingNativeShadow.noLearning)
+            assertTrue(BindingNativeShadow.noLearning)
+            val received = async(start = CoroutineStart.UNDISPATCHED) {
+                withTimeout(5_000) { backend.eventFlow.filterIsInstance<FcitxEvent.KeyEvent>().take(2).toList() }
+            }
             backend.sendKey('N', 0u, 0, false, 1)
-            assertTrue("The opt-in must route password keys through Rime",
-                BindingNativeShadow.calls.any { it.phase == "inline-ascii" })
-            assertEquals("N", currentSnapshot().preedit)
+            backend.sendKey('N', 0u, 0, true, 2)
+            assertFalse(BindingNativeShadow.calls.any { it.phase == "inline-ascii" })
+            assertEquals("", currentSnapshot().preedit)
+            val keys = received.await()
+            assertEquals(listOf('N'.code, 'N'.code), keys.map { it.data.sym.sym })
+            assertEquals(listOf(false, true), keys.map { it.data.up })
         } finally {
-            optIn.setValue(false)
+            prefs.edit().remove(key).apply()
         }
     }
 

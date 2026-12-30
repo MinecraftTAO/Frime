@@ -274,8 +274,7 @@ class MacroEditorDialogFragment : DialogFragment() {
          * Single source of truth: the picker derives each row's label from its id through
          * getAppActionLabel instead of keeping a second array of labels. The two arrays this
          * replaces had drifted apart when actions were removed (ids deleted, labels kept), so
-         * every row past the removal point selected the wrong id — picking "switch keyboard
-         * definition profile" stored `edit_fontset` — and the trailing rows had no id at all.
+         * every row past the removal point selected the wrong id and the trailing rows had no id at all.
          *
          * Every id here must be executable by `CustomActionExecutor`: a [ButtonAction] id, a
          * `ROUTE_MAP` entry, or one of its explicit special cases.
@@ -319,7 +318,6 @@ class MacroEditorDialogFragment : DialogFragment() {
             "edit_text_keyboard_layout",
             "text_keyboard_layout_file_select",
             "text_keyboard_layout_profiles",
-            "edit_fontset",
             "edit_buttons",
             "split_keyboard_calibration",
             "web_editor_bridge"
@@ -1555,7 +1553,6 @@ class MacroEditorDialogFragment : DialogFragment() {
                 "settings_license" -> getString(R.string.license)
                 "edit_text_keyboard_layout" -> getString(R.string.edit_text_keyboard_layout)
                 "text_keyboard_layout_file_select" -> getString(R.string.text_keyboard_layout_file_select_title)
-                "edit_fontset" -> getString(R.string.edit_fontset)
                 "addon_list" -> getString(R.string.rime_settings)
                 "table_input_methods" -> getString(R.string.macro_editor_table_input_methods)
                 "pinyin_custom_phrase" -> getString(R.string.macro_editor_pinyin_custom_phrase)

@@ -458,17 +458,6 @@ class DirectRimeBackend(context: Context) : InputEngine, FrontendPublicationSnap
             inputTypeOperations.restorePreferences(schemas.map { it.first })
     }
     /**
-     * Password fields are a direct-input editor unless the user explicitly allows the input
-     * method there (see [allowImeInPasswordFields]); learning, statistics and asset prewarm
-     * stay excluded by [CapabilityFlag.PasswordOrSensitive] either way.
-     */
-    private fun allowImeInPasswordFields(): Boolean =
-        AppPrefs.isInitialized() && AppPrefs.getInstance().keyboard.allowImeInPasswordFields.getValue()
-
-    private fun passwordBlocksIme(): Boolean =
-        flags.flags and CapabilityFlag.Password.flag != 0UL && !allowImeInPasswordFields()
-
-    /**
      * Ordinary editors share one native Rime session by default; sensitive/direct-boot
      * boundaries still force a fresh isolated native session in the engine itself.
      * Tests and very early startup paths keep that production default before preferences
@@ -481,7 +470,8 @@ class DirectRimeBackend(context: Context) : InputEngine, FrontendPublicationSnap
         AppPrefs.isInitialized() && AppPrefs.getInstance().keyboard.startInChineseMode.getValue()
 
     private fun forwardsKeysDirectly(): Boolean = directBootMode ||
-        flags.flags and CapabilityFlag.Disable.flag != 0UL || passwordBlocksIme()
+        flags.flags and CapabilityFlag.Disable.flag != 0UL ||
+        flags.flags and CapabilityFlag.Password.flag != 0UL
 
     /**
      * A workspace with no schema at all never gets a Rime session, so Rime cannot answer a

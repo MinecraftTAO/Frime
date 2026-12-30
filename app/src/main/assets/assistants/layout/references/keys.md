@@ -69,7 +69,7 @@ Monet 后缀字段同时容纳两种引用：`theme:字段名` 读取当前主�
 
 可用 theme 字段名：backgroundColor、barColor、keyboardColor、keyBackgroundColor、keyTextColor、candidateTextColor、candidateLabelColor、candidateCommentColor、altKeyBackgroundColor、altKeyTextColor、accentKeyBackgroundColor、accentKeyTextColor、keyPressHighlightColor、keyShadowColor、popupBackgroundColor、popupTextColor、spaceBarColor、dividerColor、clipboardEntryColor、genericActiveBackgroundColor、genericActiveForegroundColor。前缀和大小写必须准确；不支持 CSS var()/算式。
 
-`iconSlot` 应复制编辑器槽选择器中的真实值，例如 `keys.capslock.none`。它不是 SVG 内容、图片 URL 或新的行为字段；图标主题无该槽时仍按既有图标回退。静态标签、主题字体和图标主题可能共同影响最终键面。
+`iconSlot` 应复制编辑器槽选择器中的真实值，例如 `keys.capslock.none`。它不是 SVG 内容、图片 URL 或新的行为字段；图标主题无该槽时仍按既有图标回退。静态标签、字号和图标主题可能共同影响最终键面。
 
 普通行宽度以整行为 1。正 weight 固定占相应比例，所有 weight≤0 的键平分 `max(1−固定比例之和,0)`；正数不会自动归一化。推荐每行固定比例≤1，并给弹性键留下空间。要 10% 写 0.1，不写 10。省略 BackspaceKey.weight 仍是 0.15，省略 SpaceKey.weight 才是弹性。分体另有缩放，不用它掩盖普通宽度超配。([P6](<sources.md#p6>))
 

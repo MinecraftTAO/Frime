@@ -6,7 +6,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.Typeface
 import android.os.SystemClock
 import android.text.InputType
 import android.view.MotionEvent
@@ -29,8 +28,6 @@ import org.fcitx.fcitx5.android.input.keyboard.KeyView
 import org.fcitx.fcitx5.android.input.picker.PickerWindow
 import org.fcitx.fcitx5.android.input.status.StatusAreaWindow
 import org.fcitx.fcitx5.android.input.config.UserConfigFiles
-import org.fcitx.fcitx5.android.input.font.FontProviderApi
-import org.fcitx.fcitx5.android.input.font.FontProviders
 import org.fcitx.fcitx5.android.input.keyboard.KeyboardWindow
 import org.fcitx.fcitx5.android.input.keyboard.NumberKeyboard
 import org.fcitx.fcitx5.android.input.keyboard.TextKeyboard
@@ -162,7 +159,6 @@ class TextEditingDeviceTest {
         val oldFollowing = ThemeManager.prefs.followSystemDayNightTheme.getValue()
         val oldIcons = IconThemeManager.activeTheme
         val oldSpecialKeyOval = ThemeManager.prefs.specialKeyOvalShape.getValue()
-        val oldFontProvider = FontProviders.provider
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         var oldClip: ClipData? = null
         var clipboardCaptured = false
@@ -179,16 +175,6 @@ class TextEditingDeviceTest {
             main {
                 prefs.clipboard.clipboardListening.setValue(false)
                 ThemeManager.prefs.specialKeyOvalShape.setValue(false)
-                val iconFont = Typeface.createFromAsset(context.assets, "bundled/fonts/字体图标.otf")
-                FontProviders.provider = object : FontProviderApi by oldFontProvider {
-                    override val fontTypefaceMap = oldFontProvider.fontTypefaceMap.toMutableMap().apply {
-                        put("key_alt_font", iconFont)
-                    }
-                    override val fontSizeMap = oldFontProvider.fontSizeMap.toMutableMap()
-                    override val fontDataVersion = oldFontProvider.fontDataVersion + 1L
-                    override fun clearCache() = Unit
-                }
-                FontProviders.markNeedsRefresh()
             }
             shell("settings put secure show_ime_with_hard_keyboard 1")
             shell("ime enable $component"); shell("ime set $component")
@@ -416,7 +402,6 @@ class TextEditingDeviceTest {
             restore("system theme following") { main { ThemeManager.prefs.followSystemDayNightTheme.setValue(oldFollowing) } }
             restore("icon theme") { main { IconThemeManager.selectTheme(oldIcons); assertEquals(oldIcons, IconThemeManager.activeTheme) } }
             restore("operation key shape") { main { ThemeManager.prefs.specialKeyOvalShape.setValue(oldSpecialKeyOval); assertEquals(oldSpecialKeyOval, ThemeManager.prefs.specialKeyOvalShape.getValue()) } }
-            restore("font provider") { main { FontProviders.provider = oldFontProvider; FontProviders.markNeedsRefresh(); assertSame(oldFontProvider, FontProviders.provider) } }
             restore("clipboard listening") { main { prefs.clipboard.clipboardListening.setValue(oldListening); assertEquals(oldListening, prefs.clipboard.clipboardListening.getValue()) } }
             restore("icon preview activity") { main { iconEditor?.finish() } }
             restore("test activity") { main { activity?.finish() } }

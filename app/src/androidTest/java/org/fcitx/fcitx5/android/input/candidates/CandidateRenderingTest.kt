@@ -5,7 +5,6 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Typeface
 import android.text.style.AbsoluteSizeSpan
 import android.util.TypedValue
 import android.view.ContextThemeWrapper
@@ -16,13 +15,14 @@ import android.widget.FrameLayout
 import androidx.core.text.buildSpannedString
 import androidx.core.text.color
 import androidx.core.text.inSpans
+import androidx.preference.PreferenceManager
 import androidx.test.platform.app.InstrumentationRegistry
+import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.core.CandidateWord
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.data.theme.ThemePreset
 import org.fcitx.fcitx5.android.input.AutoScaleTextView
-import org.fcitx.fcitx5.android.input.font.FontProviderApi
 import org.fcitx.fcitx5.android.input.font.FontProviders
 import org.fcitx.fcitx5.android.ui.main.update.UpdateMirrorListActivity
 import org.junit.Assert.*
@@ -80,7 +80,7 @@ class CandidateRenderingTest {
         }
     }
 
-    @Test fun fontRefreshAndBlankCommentTransitionsKeepMetricsAndPixels() = withWindow { host ->
+    @Test fun fontSizeRefreshAndBlankCommentTransitionsKeepMetricsAndPixels() = withWindow { host ->
         val fixture = createFixture(host, ThemePreset.MaterialLight, overflow = true)
         try {
             val plain = CandidateWord("1", "MMMMMMMM", "")
@@ -89,9 +89,8 @@ class CandidateRenderingTest {
             val oldWidth = fixture.text.measuredWidth
             val original = fixture.text.text
 
-            installFonts(body = Typeface.SERIF, bodySize = 28f, commentSize = 18f)
-            fixture.ui.refreshConfiguredFont()
-            fixture.reference.typeface = Typeface.SERIF
+            installSizes(28f, 18f)
+            fixture.ui.refreshFontSizesIfNeeded()
             assertEquals(fixture.reference.typeface, fixture.text.typeface)
             assertEquals(
                 TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 28f, fixture.text.resources.displayMetrics),
@@ -99,20 +98,19 @@ class CandidateRenderingTest {
                 0.01f,
             )
             assertEquals(original.toString(), fixture.text.text.toString())
-            assertTrue("Changing fonts must still invalidate text metrics", fixture.text.isLayoutRequested)
+            assertTrue("Changing sizes must still invalidate text metrics", fixture.text.isLayoutRequested)
             assertOriginalRendering(fixture, plain, active = false)
-            assertNotEquals("The font fixture must change natural width", oldWidth, fixture.text.measuredWidth)
+            assertNotEquals("The size fixture must change natural width", oldWidth, fixture.text.measuredWidth)
 
             val commented = CandidateWord("1", "MMMMMMMM", "iiii", true)
             fixture.ui.updateCandidate(commented)
             fixture.ui.setActive(true)
             assertOriginalRendering(fixture, commented, active = true)
             val oldCommentWidth = fixture.text.measuredWidth
-            installFonts(body = Typeface.SERIF, bodySize = 28f, comment = Typeface.MONOSPACE, commentSize = 24f)
-            fixture.ui.applyConfiguredCommentTypeface(Typeface.MONOSPACE)
-            fixture.ui.refreshConfiguredFont()
+            installSizes(28f, 24f)
+            fixture.ui.refreshFontSizesIfNeeded()
             assertOriginalRendering(fixture, commented, active = true)
-            assertNotEquals("Comment font/size refresh must update natural width", oldCommentWidth, fixture.text.measuredWidth)
+            assertNotEquals("Comment size refresh must update natural width", oldCommentWidth, fixture.text.measuredWidth)
 
             for (word in listOf(plain.copy(comment = " \n"), commented, plain)) {
                 fixture.ui.updateCandidate(word)
@@ -137,14 +135,13 @@ class CandidateRenderingTest {
     }
 
     private fun createFixture(host: FrameLayout, theme: Theme, overflow: Boolean): Fixture {
-        installFonts()
+        installSizes()
         val context = ContextThemeWrapper(host.context, R.style.Theme_InputViewTheme)
         val ui = CandidateItemUi(context, theme).apply {
             root.layoutDirection = View.LAYOUT_DIRECTION_LTR
             root.longPressEnabled = false
             setHorizontalOverflowEnabled(overflow)
             configureHighlightSpacing(0, 0)
-            applyConfiguredCommentTypeface(Typeface.SERIF)
         }
         val text = (ui.root.getChildAt(0) as ViewGroup).getChildAt(0) as AutoScaleTextView
         val reference = AutoScaleTextView(context).apply {
@@ -169,7 +166,6 @@ class CandidateRenderingTest {
         val commentColor = if (active) theme.genericActiveForegroundColor else theme.candidateCommentColor
         // Resolve the controlled fixture independently, rather than copying potentially
         // stale metrics from the product. Let TextView apply system font adjustments once.
-        reference.typeface = FontProviders.resolveTypeface("cand_font")
         reference.setTextSize(TypedValue.COMPLEX_UNIT_SP, FontProviders.getFontSize("cand_font", 20f))
         assertEquals(reference.typeface, text.typeface)
         assertEquals(reference.textSize, text.textSize, 0.01f)
@@ -180,7 +176,6 @@ class CandidateRenderingTest {
             if (word.comment.isNotBlank()) {
                 if (word.spaceBetweenComment) append(" ")
                 inSpans(
-                    CustomTypefaceSpan(FontProviders.resolveCommentTypeface(text.typeface)),
                     AbsoluteSizeSpan(FontProviders.commentFontSizePx(text.context), false),
                 ) { color(commentColor) { append(word.comment) } }
             }
@@ -219,13 +214,13 @@ class CandidateRenderingTest {
         view.draw(Canvas(it))
     }
 
-    private fun installFonts(body: Typeface = Typeface.MONOSPACE, bodySize: Float = 20f,
-        comment: Typeface = Typeface.SERIF, commentSize: Float = 12f) {
-        FontProviders.provider = object : FontProviderApi {
-            override fun clearCache() {}
-            override val fontTypefaceMap = mutableMapOf<String, Typeface?>("cand_font" to body, "comment_font" to comment)
-            override val fontSizeMap = mutableMapOf("cand_font" to bodySize, "comment_font" to commentSize)
-        }
+    private val prefs by lazy {
+        PreferenceManager.getDefaultSharedPreferences(FcitxApplication.getInstance().directBootAwareContext)
+    }
+
+    private fun installSizes(body: Float = 20f, comment: Float = 12f) {
+        prefs.edit().putFloat("cand_font_size", body).putFloat("comment_font_size", comment).apply()
+        FontProviders.markNeedsRefresh()
     }
 
     private fun withWindow(block: (FrameLayout) -> Unit) {
@@ -236,7 +231,7 @@ class CandidateRenderingTest {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK),
         )
         instrumentation.waitForIdleSync()
-        val originalFonts = FontProviders.provider
+        val originalSizes = listOf("cand_font_size", "comment_font_size").associateWith { prefs.all[it] as? Float }
         try {
             onMain {
                 val host = FrameLayout(activity)
@@ -246,7 +241,12 @@ class CandidateRenderingTest {
             }
         } finally {
             onMain {
-                FontProviders.provider = originalFonts
+                prefs.edit().apply {
+                    originalSizes.forEach { (key, value) ->
+                        if (value == null) remove(key) else putFloat(key, value)
+                    }
+                }.apply()
+                FontProviders.markNeedsRefresh()
                 activity.finish()
             }
             instrumentation.waitForIdleSync()

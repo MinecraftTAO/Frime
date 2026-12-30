@@ -63,10 +63,6 @@ internal class AuxBarSymbolAdapter(
         boundHolders.keys.toList().forEach { style(it) }
     }
 
-    fun applyConfiguredFonts() {
-        boundHolders.keys.toList().forEach { it.label.setFontTypeFace("key_main_font") }
-    }
-
     private fun style(holder: ViewHolder) {
         holder.label.setTextColor(textColorOverride ?: theme.keyTextColor)
         holder.view.background = null
@@ -75,7 +71,6 @@ internal class AuxBarSymbolAdapter(
                 ColorDrawable(theme.keyPressHighlightColor), hMargin, vMargin, hMargin, vMargin))
         }
         holder.view.applyRipple(theme.keyPressHighlightColor, hMargin, vMargin)
-        holder.label.setFontTypeFace("key_main_font")
     }
 
     override fun getItemCount(): Int = symbols.size
@@ -90,7 +85,6 @@ internal class AuxBarSymbolAdapter(
             scaleMode = AutoScaleTextView.Mode.Proportional
             setTextSize(TypedValue.COMPLEX_UNIT_SP, FontProviders.getFontSize("key_main_font", keyTextSize))
             typeface = Typeface.DEFAULT
-            fontKey = "key_main_font"
             isSingleLine = true
             gravity = Gravity.CENTER
         }

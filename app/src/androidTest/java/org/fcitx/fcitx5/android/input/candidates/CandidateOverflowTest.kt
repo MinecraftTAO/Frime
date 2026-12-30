@@ -4,7 +4,6 @@
  */
 package org.fcitx.fcitx5.android.input.candidates
 
-import android.graphics.Typeface
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -126,7 +125,6 @@ class CandidateOverflowTest {
         return CandidateItemUi(
             targetContext,
             ThemePreset.MaterialLight,
-            Typeface.MONOSPACE,
         ).also { ui ->
             ui.root.longPressEnabled = false
             if (enableOverflow) ui.enableHorizontalOverflow()

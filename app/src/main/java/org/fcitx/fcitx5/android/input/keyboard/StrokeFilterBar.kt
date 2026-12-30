@@ -169,11 +169,9 @@ class StrokeFilterBar(
                 Style.EXPANDED -> button.textSize = 16f
                 Style.AUXILIARY -> {
                     button.textSize = FontProviders.getFontSize("key_main_font", keyTextSize)
-                    button.setFontTypeFace("key_main_font")
                 }
                 Style.ABOVE_PREEDIT -> {
                     button.textSize = FontProviders.getFontSize("preedit_font", 16f)
-                    button.setFontTypeFace("preedit_font")
                 }
             }
         }

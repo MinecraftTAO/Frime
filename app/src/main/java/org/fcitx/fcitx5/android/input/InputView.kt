@@ -4037,7 +4037,6 @@ class InputView(
                 text = action.text
                 gravity = Gravity.CENTER
                 setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, fontSize)
-                typeface = FontProviders.resolveTypeface("preedit_font", typeface)
                 setTextColor(textColor)
                 setPadding(padH, padV, padH, padV)
                 isSingleLine = true
@@ -4087,7 +4086,7 @@ class InputView(
      * 「辅助栏放得下一行」所需的最小高度（px），按 `preedit_font` 的字号实测一次。
      *
      * 结果依赖字号，所以缓存要按 [FontProviders.fontGeneration] 失效：此前它是
-     * `by lazy`，改完「字体设定」里的预编辑字号后仍按旧字号测高，浮动候选窗模式下
+     * `by lazy`，改完「字体大小」里的预编辑字号后仍按旧字号测高，浮动候选窗模式下
      * 辅助栏会在明明放得下时被 [positionAuxBarForCandidates] 判为放不下而隐藏。
      */
     private var auxBarSingleRowMinHeightCache: Int = 0

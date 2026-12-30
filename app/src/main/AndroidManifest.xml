@@ -179,10 +179,10 @@
             android:exported="false"
             android:label="@string/edit_monet_theme" />
         <activity
-            android:name=".ui.main.settings.behavior.FontsetEditorActivity"
+            android:name=".ui.main.settings.behavior.FontSizeActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
             android:exported="false"
-            android:label="@string/edit_fontset" />
+            android:label="@string/font_size" />
         <activity
             android:name=".ui.main.settings.behavior.PopupEditorActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"

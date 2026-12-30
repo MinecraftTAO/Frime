@@ -223,14 +223,6 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             false,
             R.string.start_in_chinese_mode_summary
         )
-        // 默认关闭：密码框只把按键直录给编辑器，不进 Rime，因而无法切到中文等方案。
-        // 开启后密码框的按键交给 Rime，但该输入框仍然不学习、不计统计、不开放语音输入。
-        val allowImeInPasswordFields = switch(
-            R.string.allow_ime_in_password_fields,
-            "allow_ime_in_password_fields",
-            false,
-            R.string.allow_ime_in_password_fields_summary
-        )
         val popupOnKeyPress = switch(R.string.popup_on_key_press, "popup_on_key_press", true)
         val keepLettersUppercase = switch(
             R.string.keep_keyboard_letters_uppercase,
@@ -389,11 +381,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
          *
          * 工具栏高度长期写死 40dp，用户无法让它更高更醒目，这个百分比就是把高度交出去。
          *
-         * **候选项字号不在此列**。候选字由「字体设定」（`fontset.json` 的 `cand_font`）独立控制，
-         * 那是用户为"字多大"专门准备的旋钮。曾让两者联动，结果是只想加高工具栏的人被顺手
-         * 放大了字，还得回头调字体设定抵消；`AutoScaleTextView` 的 Proportional 模式又**只缩
-         * 不放**，调大 `cand_font` 也顶不出栏高。两个旋钮必须分开。
-         * 想让候选字更大：先把工具栏调高（给字腾出高度），再在「字体设定」里调大 `cand_font`。
+         * 候选项字号不随工具栏缩放；加高工具栏只增加可用空间。
          *
          * 换算逻辑在 [org.fcitx.fcitx5.android.input.bar.ToolbarMetrics]（纯函数，有单测）。
          * 下限 80% 而不是更小：工具栏同时承载状态区/隐藏键盘等按钮，再小图标就不可点了。

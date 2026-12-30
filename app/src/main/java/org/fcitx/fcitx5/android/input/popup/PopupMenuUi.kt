@@ -48,7 +48,6 @@ class PopupMenuUi(
             contentDescription = item.label
             gravity = Gravity.CENTER
             setTextSize(TypedValue.COMPLEX_UNIT_SP, FontProviders.getFontSize("popup_key_font", 20f))
-            setFontTypeFace("popup_key_font")
             scaleMode = AutoScaleTextView.Mode.Proportional
             setPadding(dp(6), 0, dp(6), 0)
             setTextColor(theme.popupTextColor)

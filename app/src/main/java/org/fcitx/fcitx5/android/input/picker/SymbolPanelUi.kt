@@ -200,7 +200,7 @@ class SymbolPanelUi(
 
         fun measureKaomoji(availableWidth: Int): Boolean {
             val size = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, gridFontSize, ctx.resources.displayMetrics)
-            val face = FontProviders.resolveTypeface("key_main_font")
+            val face = Typeface.DEFAULT
             val locale = ConfigurationCompat.getLocales(ctx.resources.configuration)[0] ?: Locale.getDefault()
             val padding = 2 * kaomojiCellPadding
             val previous = kaomojiLayout?.takeIf {
@@ -297,7 +297,6 @@ class SymbolPanelUi(
             keyView.themeKeyAddress = surfaceAddress
             keyView.mainText.text = text
             keyView.mainText.setTextSize(TypedValue.COMPLEX_UNIT_SP, gridFontSize)
-            keyView.mainText.setFontTypeFace("key_main_font")
             keyView.setOnClickListener { pick() }
             if (!popups) return
             // 网格处理滚动和分组切换。按键的 Move/Up 用于长按浮层选中，沿用普通键盘的接线。
@@ -654,7 +653,6 @@ class SymbolPanelUi(
                         TypedValue.COMPLEX_UNIT_SP,
                         FontProviders.getFontSize("key_main_font", UTILITY_KEY_TEXT_SIZE)
                     )
-                    mainText.setFontTypeFace("key_main_font")
                 }
             } else {
                 ImageKeyView(ctx, theme, KeyDef.Appearance.Image(
@@ -872,7 +870,6 @@ class SymbolPanelUi(
         variant = if (showsAdaptiveKaomoji) Variant.Accent else Variant.Alternative,
         border = if (showsAdaptiveKaomoji) KeyDef.Appearance.Border.On else KeyDef.Appearance.Border.Default
     )).apply {
-        mainText.setFontTypeFace("key_main_font")
         bindUtilityAction(
             R.string.symbol_panel_kaomoji,
             KeyAction.PickerSwitchAction(PickerWindow.Key.Kaomoji),

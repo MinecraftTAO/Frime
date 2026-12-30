@@ -69,10 +69,7 @@ class FoxyTextEditingRuntimeTest {
                 override fun textKeyboardLayoutFile(): File? = null
                 override fun textKeyboardLayoutJson() = rootJson
                 override fun popupPresetFile(): File? = null
-                override fun fontsetFile(): File? = null
                 override fun buttonsLayoutConfigFile(): File? = null
-                override fun writeFontsetPathMap(pathMap: Map<String, List<String>>): Result<File> =
-                    Result.failure(UnsupportedOperationException("unused by Foxy runtime tests"))
             }
             style.setValue(TextEditingStyle.FoxySwipe)
             assertEquals(TextEditingStyle.FoxySwipe, style.getValue())

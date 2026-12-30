@@ -12,7 +12,7 @@ import androidx.core.os.ConfigurationCompat
 import java.util.Locale
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.ui.main.settings.SettingsRoute
-import org.fcitx.fcitx5.android.ui.main.settings.behavior.FontsetEditorActivity
+import org.fcitx.fcitx5.android.ui.main.settings.behavior.FontSizeActivity
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.KeyboardGroupFragment
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.PopupEditorActivity
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.TextKeyboardLayoutEditorActivity
@@ -172,7 +172,6 @@ object SettingsSearchIndex {
         R.string.space_swipe_editor_caret to "space_swipe_editor_caret",
         R.string.use_single_rime_session to "use_single_rime_session",
         R.string.start_in_chinese_mode to "start_in_chinese_mode",
-        R.string.allow_ime_in_password_fields to "allow_ime_in_password_fields",
 
         /* 键盘 · 按键反馈 */
         R.string.button_haptic_feedback to "haptic_on_keypress",
@@ -349,14 +348,6 @@ object SettingsSearchIndex {
             listOf(
                 "start in chinese", "default chinese", "chinese mode", "默认中文", "启动中文",
                 "每次", "英文模式", "ASCII", "ascii_mode", "中英文", "rime", "中州韵"
-            ),
-            route = groupRoute(SettingsGroupSpecs.ID_INPUT)
-        ),
-        SettingsSearchEntry(
-            R.string.allow_ime_in_password_fields, P_INPUT,
-            listOf(
-                "password", "密码", "mima", "输入法", "中文",
-                "方案", "schema", "rime", "中州韵"
             ),
             route = groupRoute(SettingsGroupSpecs.ID_INPUT)
         ),
@@ -927,7 +918,7 @@ object SettingsSearchIndex {
         ),
         // 用户想"让工具栏更高/按钮更大"时会来搜这些词。
         // 注意同义词里**保留**了「候选栏」「候选项」「候选大小」这类说法：用户想放大候选项时
-        // 直觉上会这么搜，而这里的正解是先把它调高（给字腾出高度），再去「字体设定」调大
+        // 直觉上会这么搜，而这里的正解是先把它调高（给字腾出高度），再去「字体大小」调大
         // `cand_font`——工具栏百分比本身不再改候选字号（见 ToolbarMetrics 类注释）。
         SettingsSearchEntry(
             R.string.toolbar_height_percent, P_KEYBOARD,
@@ -1022,14 +1013,13 @@ object SettingsSearchIndex {
             route = SettingsRoute.VirtualKeyboard,
             preferenceKey = "keyboard_editors"
         ),
-        // 「字体设定」原先藏在「增强选项」这个空容器里，2026-09-28 移到「外观」分组下。
         // 「弹出字符设定」2026-09-29 又移到「键盘 → 键盘布局自定义」：它编辑的是长按按键
         // 弹出的字符映射，属于键盘的内容定义，不是外观。
         // 两项都是 Activity，搜索结果直接拉起编辑器本身，不经分组页中转（少一层点击）。
         SettingsSearchEntry(
-            R.string.edit_fontset, P_APPEARANCE,
-            listOf("font", "字体", "ziti", "字型"),
-            activityClass = FontsetEditorActivity::class.java
+            R.string.font_size, P_APPEARANCE,
+            listOf("font size", "字号", "zihao", "按键字号", "候选字号"),
+            activityClass = FontSizeActivity::class.java
         ),
         SettingsSearchEntry(
             R.string.edit_popup_preset, P_KEYBOARD,

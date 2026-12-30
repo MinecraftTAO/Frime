@@ -1194,7 +1194,6 @@ class CustomThemeActivity : SettingsUiActivity() {
             standaloneBarBackground = theme.standaloneBarBackground,
             barUsesSurfaceImage = theme.barUsesSurfaceImage,
             boundIconTheme = theme.boundIconTheme,
-            boundFontSet = theme.boundFontSet,
             boundKeyboardLayout = theme.boundKeyboardLayout,
             boundSoundSet = theme.boundSoundSet,
         )

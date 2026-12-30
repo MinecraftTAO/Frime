@@ -29,8 +29,6 @@ import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreferenceProvider
-import org.fcitx.fcitx5.android.input.config.ConfigProviders
-import org.fcitx.fcitx5.android.input.font.FontSets
 import org.fcitx.fcitx5.android.data.theme.ThemeManager.activeTheme
 import org.fcitx.fcitx5.android.ui.main.settings.theme.MonetThemePrefs
 import org.fcitx.fcitx5.android.utils.WeakHashSet
@@ -331,18 +329,6 @@ object ThemeManager {
         addAll(BuiltinThemes)
     }
 
-    fun themesBindingFontSet(name: String): List<Theme.Custom> =
-        customThemes.filter { it.boundFontSet == name }
-
-    /** Keep theme references in sync when a user renames an installed font set. */
-    fun updateBoundFontSetName(oldName: String, newName: String) {
-        val updates = customThemes
-            .filter { it.boundFontSet == oldName }
-            .map { it.copy(boundFontSet = newName) }
-        if (updates.isEmpty()) return
-        dispatchOnMain { updates.forEach(::saveTheme) }
-    }
-
     /**
      * Rescan the theme directory and publish the result.
      *
@@ -385,21 +371,9 @@ object ThemeManager {
         private set(value) {
             if (_activeTheme == value) return
             _activeTheme = value
-            syncBoundResources(value)
+            IconThemeManager.syncThemeBinding(value)
             fireChange()
         }
-
-    private fun syncBoundResources(theme: Theme) {
-        IconThemeManager.syncThemeBinding(theme)
-        val boundFontSet = (theme as? Theme.Custom)?.boundFontSet
-        ConfigProviders.setThemeFontsetName(boundFontSet)
-        FontSets.initialize(appContext)
-        if (FcitxApplication.getInstance().isDirectBootMode) {
-            FontSets.syncThemeBinding(appContext, boundFontSet = null, legacyBoundFont = null)
-        } else {
-            FontSets.syncThemeBinding(appContext, boundFontSet = boundFontSet)
-        }
-    }
 
     private var isDarkMode = false
 
@@ -667,7 +641,6 @@ object ThemeManager {
             genericActiveBackgroundColor = source.genericActiveBackgroundColor,
             genericActiveForegroundColor = source.genericActiveForegroundColor,
             boundIconTheme = source.boundIconTheme,
-            boundFontSet = source.boundFontSet,
             boundSoundSet = source.boundSoundSet,
             boundKeyboardLayout = source.boundKeyboardLayout,
         )
@@ -868,7 +841,7 @@ object ThemeManager {
         // Appearance changes refresh theme consumers. Typing effects listen to their own preferences.
         prefs.registerOnChangeListener(onThemePrefsChange)
         _activeTheme = evaluateActiveTheme()
-        syncBoundResources(_activeTheme)
+        IconThemeManager.syncThemeBinding(_activeTheme)
         // 新装/升级用户从未用过随机主题时，主题列表也要直接出现随机主题卡片：
         // 这里仅生成并持久化槽位，不切换用户当前主题。
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && !appContext.userManager.isUserUnlocked) return null

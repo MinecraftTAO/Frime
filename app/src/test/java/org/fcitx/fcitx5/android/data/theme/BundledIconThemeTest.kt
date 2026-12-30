@@ -56,7 +56,7 @@ class BundledIconThemeTest {
         for (name in forestNames) {
             for (theme in listOf(readTheme(name), readTheme("${name}·文楷版"))) {
                 val icons = theme.icons
-                assertEquals(theme.name, shared + "toolbar.rime_sync", icons.keys)
+                assertEquals(theme.name, shared + setOf("toolbar.rime_sync", "toolbar.edit_fontset"), icons.keys)
                 assertEquals(theme.name, 26, IconTheme.LETTER_SLOTS.map { icons.getValue(it) }.distinct().size)
                 assertEquals(theme.name, 10, (0..9).map { icons.getValue("keys.numpad.$it") }.distinct().size)
                 for (digit in 1..3) {

@@ -30,7 +30,6 @@ import java.util.zip.ZipInputStream
  * - `bundled/keyboard_layouts/PopupPreset.json`               → 不落盘，作为运行时默认弹出定义
  * - `bundled/themes/<主题名>.json`                            → `theme/`（自定义主题目录）
  * - `bundled/icon_themes/<主题名>.json`                       → `icon_themes/`
- * - `bundled/fonts/<字体文件名>`                              → `fonts/`（「字体设定」读取的目录）
  *
  * 安装幂等且不覆盖用户修改：每个资源以"asset 路径 + 字节数"为版本标记记录在
  * SharedPreferences 中；默认不覆盖已存在的文件，显式登记更新的资源只在
@@ -105,7 +104,6 @@ object BundledPresets {
         "bundled/icon_themes/普蓝.json" to setOf(62181, 83553, 105328),
         "bundled/keyboard_layouts/TextKeyboardLayout.普蓝.json" to setOf(9436, 9902, 13424),
         "bundled/themes/普蓝.json" to setOf(701),
-        "bundled/fonts/字体图标.otf" to setOf(9020)
     )
 
     /**
@@ -136,7 +134,6 @@ object BundledPresets {
         "bundled/themes/水彩.json" to setOf("be8b517d41aa102aa208b0e3bf584f4ed57031b1bb3e786286f3593194b25e61", "96c8650919c640a6e772a1eb1ee82f4964903a7ac82b1c907abcd453e7ef2117"),
         "bundled/keyboard_layouts/TextKeyboardLayout.QM-朝花.json" to setOf("8f2cad4cd902de675a70f972481d7b612cb7bdeeadfc1e1180132ad29ca1f2c8"),
         "bundled/themes/普蓝.json" to setOf("cf9d28619794404226afa5e8439cca27b34c7040a62533eb00ab6762bc9a13db"),
-        "bundled/fonts/字体图标.otf" to setOf("613c6c34aeb93b6d2ab2ff9f35fec27a6a94d8cca05908de9b253c6eeb99776b"),
         "bundled/icon_themes/普蓝.json" to setOf("b60f8c2d757abc4c46acff75b69cc35dc962c7d04d6b2556250ed1588e66af8b"),
         "bundled/icon_themes/水彩.json" to setOf(
             "deb78e0e0df46e6198352d0fa3fbf316e37dbda7d7423d56191d64ab2f121733",
@@ -186,14 +183,6 @@ object BundledPresets {
         "秋林拾色·文楷版.json"
     )
 
-    /**
-     * 内置字体：安装到 `fonts/`，即「字体设定」列出可选字体的目录。
-     * 成套主题引用的字体必须在这里登记，否则新装设备上主题会指向一个不存在的文件。
-     */
-    private val fontAssets = listOf(
-        "字体图标.otf"
-    )
-
     private const val CARAMEL_LIGHT = "焦糖·浅色"
     private const val CARAMEL_DARK = "焦糖·深色"
     internal val renamedCaramelThemes = mapOf("Caramel Dawn" to CARAMEL_LIGHT, "Caramel Ember" to CARAMEL_DARK)
@@ -202,8 +191,6 @@ object BundledPresets {
     // through the regular importer, which allocates new names for user imports.
     private fun kitEntries(name: String) = mapOf(
         "icons/icon_theme.json" to "icon_themes/$name.json",
-        "fonts/files/字体图标.otf" to "fonts/theme-fontsets/$name/字体图标.otf",
-        "fonts/fontset.json" to "fonts/theme-fontsets/$name/fontset.json",
         "theme/theme.json" to "theme/$name.json",
     )
 
@@ -291,12 +278,6 @@ object BundledPresets {
 
         // 图标主题：安装到 icon_themes/
         installedCount += installIconThemes(File(extDir, "icon_themes"))
-
-        // 字体：安装到 fonts/（「字体设定」与成套主题的按键副字体都从这里取）
-        val fontDir = UserConfigFiles.fontsDir() ?: File(extDir, "fonts").apply { mkdirs() }
-        fontAssets.forEach { name ->
-            installAsset("bundled/fonts/$name", File(fontDir, name)).let { installedCount += it }
-        }
 
         if (installedCount > 0) {
             Timber.i("Bundled presets installed %d file(s)", installedCount)

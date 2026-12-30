@@ -86,4 +86,4 @@
 - 查找顺序为当前方案对应状态、default 同状态。Shift 仍缺失时再找普通状态。显式 `null` 或 `[]` 清空该状态。旧大写键名单独保留。多套配置外包 `{"selected":"工作","profiles":{"工作":{"g":["G"]},"default":{"g":["/"]}}}`。
 - 字符串沿用原有单字符按键和多字符上屏路径。`type:text` 直接提交，`label` 只影响显示。应用和 JS 动作用已核实的 ID。省略标签时可沿用工具栏图标。`expand_toolbar` 无参数展开状态区，指定 `container` 指向文件夹。`actions` 也可写组合步骤，插件授权规则见 [JS 手势](<actions.md#js-gestures>)。
 - 带 `schemas` 的配置可定义 `keys`、`actions`、`macros`、`icons`。候选 `{"ref":"键名"}` 读取键的 `tap`，`{"action":"动作名"}` 引用单个动作，`{"macro":"宏名"}` 引用步骤数组。宏内允许动作名和直接步骤，禁止嵌套宏。菜单定义与布局定义各自解析。
-- 布局助手按需查询 `popupProfiles`、`popupKeys`、`popupDefinitions`（如 `actions:copy`）、`toolbarProfiles`、`toolbarContainers`、`keyboardSettings`。设置项为 `gestures`、`theme`、`keyboardSize`、`fonts`、`voice`。布局提案仅绑定已存在的菜单或文件夹，详见[菜单引用](<actions.md#popup-keys>)。
+- 布局助手按需查询 `popupProfiles`、`popupKeys`、`popupDefinitions`（如 `actions:copy`）、`toolbarProfiles`、`toolbarContainers`、`keyboardSettings`。设置项为 `gestures`、`theme`、`keyboardSize`、`fonts`（仅字号）、`voice`。布局提案仅绑定已存在的菜单或文件夹，详见[菜单引用](<actions.md#popup-keys>)。

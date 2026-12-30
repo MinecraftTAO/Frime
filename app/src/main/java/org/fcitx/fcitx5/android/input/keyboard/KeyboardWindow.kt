@@ -198,7 +198,6 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
     private val layerHistory = ArrayDeque<String>()
     private var noConfigAuxBarFallbackActive = false
     private var fontRefreshPending = false
-    private var lastRefreshedFontGeneration = -1L
     private var companionHeightPercentOverride: Int? = null
     private var companionHeightPxOverride: Int? = null
     private val inputLifecycleTracker = KeyboardInputLifecycleTracker()
@@ -301,30 +300,9 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
      */
     fun checkAndApplyFontRefresh() {
         if (FontProviders.checkAndClearRefreshFlag()) {
-            // Keep the visible keyboard intact until the new font cache is ready. Rebuilding
-            // immediately would force cache-miss lookups onto the first input frame.
             keyboards.values.forEach { it.clearReusableRowsCache() }
-            preloadFontsForKeyboard()
-        }
-    }
-
-    private fun preloadFontsForKeyboard() {
-        // Resolve ownership while this window still belongs to its dependency scope.
-        val tasks = viewTasks
-        FontProviders.preloadFontsAsync {
-            tasks.post {
-                // The completion may also fire for reloads that produced identical font
-                // data (e.g. retry ticks while a configured font file is still missing).
-                // Gate on the served-data revision so rows are rebuilt exactly once per
-                // real font change; a stale callback can no longer drop the refresh (the
-                // old token was invalidated by onStartInput running right after
-                // checkAndApplyFontRefresh, which silently killed this path).
-                val generation = FontProviders.fontGeneration
-                if (generation == lastRefreshedFontGeneration) return@post
-                lastRefreshedFontGeneration = generation
-                fontRefreshPending = true
-                applyPendingFontRefresh()
-            }
+            fontRefreshPending = true
+            applyPendingFontRefresh()
         }
     }
 
@@ -388,7 +366,6 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
             }
         }.apply { id = R.id.keyboard_view }
         attachLayout(TextKeyboard.Name, initialDisplayFrame)
-        preloadFontsForKeyboard()
         Logx.i(LogTag.ColdStart, "KeyboardWindow.onCreateView duration=${SystemClock.elapsedRealtime() - startedAt}ms")
         return keyboardView
     }
@@ -802,8 +779,7 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
 
     override fun onStartInput(info: EditorInfo, capFlags: CapabilityFlags, restarting: Boolean) {
         refreshIconThemeIfNeeded()
-        val passwordLockdown = capFlags.has(CapabilityFlag.Password) &&
-            !AppPrefs.getInstance().keyboard.allowImeInPasswordFields.getValue()
+        val passwordLockdown = capFlags.has(CapabilityFlag.Password)
         keepPickerOnRestart = restarting && !passwordLockdown && currentKeyboardName.isNotEmpty() &&
             (windowManager.currentWindowOrNull() as? PickerWindow)?.belongsToEditor(info.fieldName) == true
         if (!keepPickerOnRestart) {
@@ -833,10 +809,9 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
             inputClass == InputType.TYPE_CLASS_PHONE
         val inputClassChanged = inputLifecycleTracker.isInputClassChanged(inputClass)
         inputLifecycleTracker.recordInputClass(inputClass)
-        // 密码输入框（含数字 PIN）默认按「直录」处理：标记 passwordDefaultLayout，让 getLayout
+        // 密码输入框（含数字 PIN）始终按「直录」处理：标记 passwordDefaultLayout，让 getLayout
         // 在「没有 forced 层时」固定走 default 回退链（ascii 直录那套），不沿用缓存的上一个
-        // Rime 方案的九键/二十六键，并让空格键显示密码提示。用户允许在密码框中使用输入法后
-        // （allow_ime_in_password_fields），密码框与普通文本框一致，按键交给 Rime、可切中文。
+        // Rime 方案的九键/二十六键，并让空格键显示密码提示。
         // 数字密码框首屏仍由下面 numericLayoutKey 的 forced 覆盖显示自定义数字盘（forced
         // 优先级高于 passwordDefaultLayout）；切到主文字键盘后 forced 释放，落到这里的布局。
         TextKeyboard.setPasswordDefaultLayout(passwordLockdown)

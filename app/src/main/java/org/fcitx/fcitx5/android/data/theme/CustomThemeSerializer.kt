@@ -30,14 +30,15 @@ object CustomThemeSerializer : JsonTransformingSerializer<Theme.Custom>(Theme.Cu
                 error("$version is not in known versions: $knownVersions")
             version
         } ?: FALLBACK_VERSION
-        return applyStrategy(version, element.jsonObject).removeVersion()
+        return applyStrategy(version, element.jsonObject).removeMetadata()
     }
 
     private fun JsonObject.addVersion() =
         JsonObject(this + (VERSION to JsonPrimitive(CURRENT_VERSION)))
 
-    private fun JsonObject.removeVersion() =
-        JsonObject(this - VERSION)
+    private fun JsonObject.removeMetadata() =
+        // Legacy skins can still carry a font binding. Keep other unknown fields strict.
+        JsonObject(this - VERSION - "boundFontSet" - "boundFont")
 
     private val EmptyTransform: (JsonObject) -> JsonObject = { it }
 

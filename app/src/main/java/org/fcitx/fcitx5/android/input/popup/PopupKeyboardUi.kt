@@ -59,7 +59,6 @@ class PopupKeyboardUi(
             text = this@PopupKeyUi.text
             scaleMode = AutoScaleTextView.Mode.Proportional
             setTextSize(TypedValue.COMPLEX_UNIT_SP, FontProviders.getFontSize("popup_key_font", 23f))
-            setFontTypeFace("popup_key_font")
             gravity = gravityCenter
             setPadding(dp(6), 0, dp(6), 0)
             setTextColor(theme.popupTextColor)

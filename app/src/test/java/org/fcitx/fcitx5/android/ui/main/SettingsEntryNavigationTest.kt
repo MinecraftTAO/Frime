@@ -501,9 +501,10 @@ class SettingsEntryNavigationTest {
             shadowOf(Looper.getMainLooper()).idle()
             assertEquals("CommitPreview", mode.value)
             assertFalse(mode.isPersistent)
-            for (key in listOf("start_in_chinese_mode", "use_single_rime_session", "allow_ime_in_password_fields")) {
+            for (key in listOf("start_in_chinese_mode", "use_single_rime_session")) {
                 assertNotNull(input.findPreference<SwitchPreferenceCompat>(key))
             }
+            assertNull(input.findPreference<Preference>("allow_ime_in_password_fields"))
         }
     }
 
@@ -547,8 +548,7 @@ class SettingsEntryNavigationTest {
                 activity.getString(R.string.rime_assistant_title), activity.getString(R.string.rime_resource_imports),
                 activity.getString(R.string.rime_clean_deploy), "Engine option",
                 activity.getString(R.string.use_single_rime_session),
-                activity.getString(R.string.start_in_chinese_mode),
-                activity.getString(R.string.allow_ime_in_password_fields)),
+                activity.getString(R.string.start_in_chinese_mode)),
                 rime.preferenceScreen.entries().map { it.title })
             assertNull(rime.preferenceScreen.findPreference<Preference>("webdav_sync"))
         }
@@ -603,7 +603,7 @@ class SettingsEntryNavigationTest {
         assertEquals(RimeEngineManagerActivity::class.java, variants.activityClass)
         assertNull(variants.route)
         assertEquals(breadcrumb, entries.single { it.titleRes == R.string.start_in_chinese_mode }.pathRes)
-        assertEquals(breadcrumb, entries.single { it.titleRes == R.string.allow_ime_in_password_fields }.pathRes)
+        assertTrue(entries.none { it.preferenceKey == "allow_ime_in_password_fields" })
     }
 
     @Test fun inputStatisticsIsLastInConvenienceAndSearchUsesThatBreadcrumb() = page { activity, current ->
