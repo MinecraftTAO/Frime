@@ -17,18 +17,12 @@ object Versions {
     const val defaultBuildTools = "36.1.0"
 
     // NOTE: increase this value to bump version code
-    const val baseVersionCode = 11
-    const val baseVersionName = "0.1.3"
+    const val baseVersionCode = 1
+    const val baseVersionName = "1.0.0"
 
     val supportedABIs = setOf("arm64-v8a", "x86_64")
     const val fallbackABI = "arm64-v8a"
 
-    fun calculateVersionCode(abi: String = fallbackABI): Int {
-        val abiId = when (abi) {
-            "arm64-v8a" -> 2
-            "x86_64" -> 4
-            else -> 0
-        }
-        return baseVersionCode * 10 + abiId
-    }
+    @Suppress("UNUSED_PARAMETER")
+    fun calculateVersionCode(abi: String = fallbackABI): Int = baseVersionCode
 }

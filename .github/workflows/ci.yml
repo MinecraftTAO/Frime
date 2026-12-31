@@ -4,9 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       publish_release:
-        description: '校验通过后发布 Nightly 预发布版（仅限默认分支）'
+        description: '校验通过后发布 正式版 Release（仅限默认分支）'
         type: boolean
         default: false
+      release_version:
+        description: '正式版本号（如 1.0.0 或 v1.0.0）'
+        type: string
+        default: '1.0.0'
   push:
     branches:
       - main
@@ -45,6 +49,25 @@ jobs:
         with:
           fetch-depth: 0
           submodules: recursive
+
+      - name: Validate release version and check tag availability
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_release
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
+        run: |
+          if [[ ! "$RELEASE_VERSION" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo '::error::Expected release_version in the form 1.0.0 or v1.0.0'
+            exit 1
+          fi
+          version="${RELEASE_VERSION#v}"
+          ref="refs/tags/v$version"
+          remote=$(git ls-remote --refs origin "$ref")
+          if [[ -n "$remote" ]] || git show-ref --verify --quiet "$ref"; then
+            echo "::error::Tag already exists: $ref"
+            exit 1
+          fi
+          echo "BUILD_VERSION_NAME=$version" >> "$GITHUB_ENV"
 
       - name: Remove non-semver local tags to avoid confusion
         shell: bash
@@ -133,7 +156,7 @@ jobs:
 
       - uses: ./.github/actions/jvm-checks
 
-  nightly_release:
+  publish_release:
     needs: [build_commit, unit_test]
     if: github.event_name == 'workflow_dispatch' && inputs.publish_release && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-22.04
@@ -156,15 +179,6 @@ jobs:
           fi
           echo "value=$sha" >> "$GITHUB_OUTPUT"
 
-      - name: Remove non-semver local tags
-        shell: bash
-        run: |
-          git for-each-ref --format='%(refname:strip=2)' refs/tags | while read tag; do
-            if [[ ! "$tag" =~ ^v?[0-9]+(\.[0-9]+)+(-.*)?$ ]]; then
-              git tag -d "$tag" || true
-            fi
-          done
-
       - name: Download build artifacts
         uses: actions/download-artifact@v7
         with:
@@ -173,6 +187,8 @@ jobs:
 
       - name: Prepare release assets
         id: assets
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
         shell: bash
         run: |
           python3 tools/foxy-perf/prepare-release-assets.py \
@@ -181,13 +197,11 @@ jobs:
             --expected-abis arm64-v8a,x86_64 \
             --expected-commit "$GITHUB_SHA"
           version="$(cat final-release/version.txt)"
-          test -n "$version"
+          if [[ "$version" != "${RELEASE_VERSION#v}" ]]; then
+            echo '::error::Artifact version does not match release_version'
+            exit 1
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
-
-      - name: Generate nightly tag
-        id: tag
-        shell: bash
-        run: echo "value=nightly-${{ steps.assets.outputs.version }}-$(date -u +'%Y%m%d-%H%M%S')" >> "$GITHUB_OUTPUT"
 
       - name: Generate release notes
         shell: bash
@@ -196,7 +210,7 @@ jobs:
           {
             echo "[项目主页](https://github.com/MinecraftTAO/Frime) · [发布版本](https://github.com/MinecraftTAO/Frime/releases)"
             echo ""
-            echo "## 更新记录"
+            echo "## MinecraftTAO/Frime 更新记录"
             echo ""
             if [ -n "$last_tag" ]; then
               range="${last_tag}..HEAD"
@@ -208,14 +222,25 @@ jobs:
           } > release_notes.md
           cat release_notes.md
 
-      - name: Create Nightly release
+      - name: Recheck remote tag before publishing
+        shell: bash
+        env:
+          TAG_NAME: v${{ steps.assets.outputs.version }}
+        run: |
+          remote=$(git ls-remote --refs origin "refs/tags/$TAG_NAME")
+          if [[ -n "$remote" ]]; then
+            echo "::error::Tag already exists: $TAG_NAME"
+            exit 1
+          fi
+
+      - name: Create Frime release
         uses: softprops/action-gh-release@v3
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          tag_name: ${{ steps.tag.outputs.value }}
+          tag_name: v${{ steps.assets.outputs.version }}
           target_commitish: ${{ github.sha }}
-          name: "企鹅韵 ${{ steps.tag.outputs.value }}"
+          name: "Frime v${{ steps.assets.outputs.version }}"
           body_path: release_notes.md
-          prerelease: true
+          prerelease: false
           files: final-release/*.apk
 
